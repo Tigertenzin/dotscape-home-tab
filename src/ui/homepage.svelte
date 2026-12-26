@@ -4,7 +4,8 @@
     import { Platform } from 'obsidian';
     import DotArt from './dotArt.svelte';
     import { NARROW_PANE } from 'src/settings';
-    import { onDestroy } from 'svelte';
+    import { onDestroy, onMount } from 'svelte';
+    import { settleLayout } from '../art/layout';
     import type { HomeTabSettings } from 'src/settings';
     import { pluginSettingsStore, recentFiles, bookmarkedFiles, setFocusChainAvailability } from '../store'
     import type { View } from 'obsidian'
@@ -45,10 +46,16 @@
         window.requestAnimationFrame(() => { paneEl.scrollTop = 0 })
     }
     measurePane()
-    const paneObserver = new ResizeObserver(measurePane)
-    if (paneEl) paneObserver.observe(paneEl)
-    onDestroy(() => paneObserver.disconnect())
     $: artPosition = narrow ? pluginSettings.narrowArtPosition : pluginSettings.artPosition
+
+    // On phones and tablets, tightens the page when its lists would cover the scenery
+    let mainEl: HTMLElement
+    const settle = (): void => { if (paneEl && mainEl) settleLayout(paneEl, mainEl, Platform.isMobile && artPosition === 'behind' && !narrow) }
+    const paneObserver = new ResizeObserver(() => { measurePane(); settle() })
+    if (paneEl) paneObserver.observe(paneEl)
+    onMount(() => { if (paneEl) paneObserver.observe(mainEl) })
+    onDestroy(() => paneObserver.disconnect())
+    $: if (mainEl) { void artPosition; window.requestAnimationFrame(settle) }
 
     // Keep the Tab focus chain aware of which sections actually exist
     $: setFocusChainAvailability({
@@ -68,7 +75,7 @@
     <DotArt {pluginSettings} position={artPosition}/>
 {/if}
 
-<main class="home-tab" class:embedded={embeddedView}>
+<main class="home-tab" class:embedded={embeddedView} bind:this={mainEl}>
     {#if !embeddedView?.searchbarOnly && (embeddedView || !narrow || pluginSettings.narrowShowTitle)}
         <Wordmark/>
     {/if}

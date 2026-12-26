@@ -326,3 +326,53 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.dotscape-view-content
 .dotscape-view-content.dotscape-narrow .home-tab-bookmarked-files-container{
     width: 90%;
 }
+
+/* Short panes on phones and tablets: wider rows of lists and smaller gaps, so the scenery stays in view.
+   Set by art/layout.ts, and more specific than the components' own rules; "snugger" also puts each icon beside its name. */
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) .home-tab-wordmark-wrapper{
+    margin-bottom: 20px;
+}
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) .home-tab-periodic-notes-container,
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) .home-tab-recent-files-container,
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) .home-tab-bookmarked-files-container{
+    width: 94%;
+    max-width: 1200px;
+    padding-top: 14px;
+}
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper).grid{
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr));
+    gap: 2px 8px;
+}
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item{
+    padding: 4px 6px;
+    margin-block: 0;
+}
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item .home-tab-file-item-preview-icon{
+    padding-block: 2px;
+}
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item .home-tab-file-item-name{
+    line-height: 1.25;
+    -webkit-line-clamp: 2;
+}
+.dotscape-view-content.dotscape-snugger .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper).grid{
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+}
+.dotscape-view-content.dotscape-snugger .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item{
+    display: flex;
+    align-items: center;
+    max-width: 100%;
+}
+.dotscape-view-content.dotscape-snugger .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item .home-tab-file-item-preview-icon{
+    flex-shrink: 0;
+    padding: 0;
+    margin-right: 8px;
+}
+.dotscape-view-content.dotscape-snugger .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item .home-tab-file-item-preview-icon svg{
+    width: 16px;
+    height: 16px;
+}
+.dotscape-view-content.dotscape-snugger .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item .home-tab-file-item-name{
+    display: block;
+    text-align: left;
+    white-space: nowrap;
+}

@@ -11,7 +11,7 @@ There are 26 scenes. By default each new tab picks one that suits the season and
 ## What it does
 
 - **Scenes that stay out of the way.** The art gathers at the top and bottom of the tab and fades out around the title, search bar and lists. Dots move away from the pointer, and clicking a scene does something in it.
-- **Fits the pane.** In wide panes the scene sits behind the page. In narrow panes and on phones it sits above the search bar, with the logo and title hidden. Both are settings.
+- **Fits the pane.** In wide panes the scene sits behind the page. In narrow panes and on phones it sits above the search bar, with the logo and title hidden. Both are settings. When a phone or tablet is too short for both, the lists spread out and tighten up so the scene still shows.
 - **Choose how scenes appear.** By season and time, by one of the two, at random, or always the same one. Any scene can be switched off, and surprises can be more or less frequent. Click the scene name in the corner of a tab for the next scene, or right-click it for the full list.
 - **Dots or ASCII** characters.
 - **Search, recent files and bookmarks** from Harbor Tab, with [Omnisearch](https://github.com/scambier/obsidian-omnisearch) as an option.

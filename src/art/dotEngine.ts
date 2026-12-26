@@ -137,7 +137,9 @@ export class DotEngine {
     private toolbar(): number {
         const bar = this.canvas.ownerDocument.querySelector('.mobile-navbar')?.getBoundingClientRect()
         const pane = this.pane.getBoundingClientRect()
-        if (!bar?.height || bar.top >= pane.bottom || bar.bottom <= pane.top) return 0
+        // On an unfolded phone the buttons stand beside the page instead of over it
+        if (!bar?.height || bar.height > bar.width || bar.left >= pane.right || bar.right <= pane.left) return 0
+        if (bar.top >= pane.bottom || bar.bottom <= pane.top) return 0
         return Math.round(clamp(pane.bottom - bar.top, 0, pane.height * 0.25))
     }
 
