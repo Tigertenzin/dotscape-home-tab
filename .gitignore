@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build output (attached to GitHub releases, not committed)
+/main.js
+/styles.css
+*.map
+
+# Obsidian plugin settings: these live in the vault, never here
+data*.json
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

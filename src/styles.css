@@ -1,0 +1,328 @@
+.home-tab-view-content{
+    scrollbar-gutter: stable;
+}
+
+.home-tab-search-overlay{
+    z-index: var(--layer-menu, 1000);
+}
+.home-tab-search-overlay[data-popper-reference-hidden]{
+    visibility: hidden;
+    pointer-events: none;
+}
+.home-tab-search-overlay .home-tab-suggestion-container{
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+}
+.home-tab-searchbar-container.home-tab-search-overlay .home-tab-suggestion-container{
+    margin-top: 0;
+}
+.home-tab-search-overlay .suggestion{
+    max-height: min(400px, 50vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.home-tab-search-empty-state{
+    padding: var(--size-4-3) var(--size-4-4);
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+}
+
+.home-tab-suggestion-description, .home-tab-suggestion-filepath, .home-tab-suggestion-tip{
+    display: flex;
+    align-items: center;
+    justify-content: left;
+
+    color: var(--text-faint);
+}
+.home-tab-suggestion-description, .home-tab-suggestion-tip{
+    font-size: var(--font-ui-small)
+}
+.home-tab-suggestion-filepath{
+    font-size: var(--font-ui-smaller);
+    margin-left: var(--size-4-3);
+}
+.home-tab-suggestion-description svg, .home-tab-suggestion-filepath svg{
+    margin-right: 5px;
+}
+
+.home-tab-suggestion-container{
+    width: 50%;
+    min-width: 250px;
+    max-width: 700px;
+    margin: 0 auto;
+
+    background: var(--background-modifier-form-field);
+
+    border: var(--input-border-width) solid var(--background-modifier-border);
+    border-top-color: var(--background-secondary);
+    border-radius: 0 0 var(--input-radius) var(--input-radius);
+}
+
+.home-tab-searchbar.embedded+.home-tab-suggestion-container, .home-tab-suggestion-container.is-phone{
+    width: 90%;
+}
+
+
+.home-tab-suggestion-container .suggestion{
+    flex: 1;
+    overflow-x: hidden;
+}
+
+.home-tab-suggestion-title{
+    display: flex;
+    /* flex-wrap: wrap; */
+    word-break: break-word;
+}
+
+.home-tab-suggestion-title.is-unresolved{
+    opacity: 0.4;
+}
+
+.home-tab-suggestion-file-tag{
+    min-width: fit-content;
+    margin-right: var(--size-2-2);
+}
+.suggestion.use-accent-color .is-selected .home-tab-suggestion-title.is-unresolved{
+    color: var(--text-on-accent);
+    opacity: 0.6;
+}
+
+.suggestion.use-accent-color .is-selected{
+    background-color: var(--interactive-accent);
+}
+.suggestion.use-accent-color .is-selected,
+.suggestion.use-accent-color .is-selected .home-tab-suggestion-filepath,
+.suggestion.use-accent-color .is-selected .home-tab-suggestion-description, 
+.suggestion.use-accent-color .is-selected .home-tab-suggestion-tip{
+    color: var(--text-on-accent);
+}
+
+.suggester-additional-info{
+    border-top: 1px solid var(--background-secondary);
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+    padding: var(--size-4-2);
+    text-align: center;
+}
+
+.home-tab-hotkey-suggestions{
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    flex-wrap: wrap;
+}
+
+/* Specificity (0,3,0) intentionally overrides the Svelte-scoped
+   `.home-tab-searchbar.svelte-*` border rules without forced precedence */
+.home-tab-searchbar-container[data-search-style='classic'] .home-tab-searchbar.is-active{
+    border-bottom: none;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+/* The larger rounded styles keep their shape while results open below them. */
+.home-tab-searchbar-container[data-search-style='modern'] .home-tab-suggestion-container,
+.home-tab-searchbar-container[data-search-style='transparent'] .home-tab-suggestion-container{
+    margin-top: 8px;
+    border-radius: 18px;
+    overflow: hidden;
+}
+.home-tab-searchbar-container[data-search-style='modern'] .home-tab-suggestion-container{
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--text-normal) 16%, transparent);
+    background-color: color-mix(in srgb, var(--background-modifier-form-field) 90%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+.home-tab-searchbar-container[data-search-style='transparent'],
+.home-tab-searchbar-container[data-search-style='transparent'] .home-tab-suggestion-container{
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+.home-tab-searchbar-container[data-search-style='minimal'] .home-tab-suggestion-container{
+    min-width: 200px;
+    max-width: 600px;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: var(--font-ui-small);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.wide-input-container{
+    width: 100%;
+}
+
+.setting-item-info.compressed{
+    width: 40%;
+}
+
+.setting-item-info.ultra-compressed{
+    width: 20%;
+}
+
+/* Native <input type="color"> renders unstyled (invisible on dark themes)
+   when used through the declarative settings render callback; give it
+   explicit chrome. Obsidian's own pickers use .color-picker and are left
+   untouched. */
+.setting-item-control input[type='color']:not(.color-picker){
+    width: 48px;
+    height: 24px;
+    padding: 0;
+    margin: 0;
+    flex: none;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    background-color: transparent;
+    cursor: pointer;
+}
+.setting-item-control input[type='color']:not(.color-picker)::-webkit-color-swatch-wrapper{
+    padding: 2px;
+}
+.setting-item-control input[type='color']:not(.color-picker)::-webkit-color-swatch{
+    border: none;
+    border-radius: calc(var(--radius-s) - 1px);
+}
+
+/* Custom periodic-note rules editor (settings): label + folder + format inputs
+   share one row, so they get fixed widths and wrap on narrow screens */
+.setting-item.harbor-periodic-custom-entry .setting-item-control{
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--size-2-2);
+}
+.setting-item.harbor-periodic-custom-entry .setting-item-control input[type='text']{
+    width: 10em;
+}
+
+/* Theme-aware particle colors (settings): two stacked pickers labeled
+   light/dark, mirroring Obsidian's own per-theme accent color control */
+.setting-item.harbor-theme-color .harbor-theme-color-stack{
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--size-2-2);
+}
+.setting-item.harbor-theme-color .harbor-theme-color-row{
+    display: flex;
+    align-items: center;
+    gap: var(--size-2-2);
+}
+.setting-item.harbor-theme-color .harbor-theme-color-label{
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+}
+
+/* Live particle preview (settings): the info block stacks above a fixed-height
+   stage that clips the zoomed particle canvas */
+.setting-item.harbor-particle-preview{
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--size-2-3);
+}
+.home-tab-svg-source {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.home-tab-svg-source .setting-item-info {
+    width: 100%;
+    flex: none;
+}
+
+.home-tab-svg-source .setting-item-control {
+    min-width: 0;
+    width: 100%;
+    flex: 1;
+}
+
+.home-tab-svg-source textarea {
+    width: 100%;
+    flex: 1;
+    min-height: 140px;
+    font-family: var(--font-monospace);
+    resize: vertical;
+}
+
+/* Pointer glow (driven by utils/pointerGlow.ts). A radial-gradient is
+   painted in each marked card's own background-image, positioned by the
+   custom properties --htgx/--htgy written per frame. background-image
+   cannot transition, so the fade rides on the registered custom property
+   --htga: the @property rule makes it a real <number> that CSS can animate,
+   and the gradient reads it through calc(). */
+@property --htga {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+/* Inactive cards hold the gradient at zero alpha, which is what lets the
+   light fade out instead of vanishing. The color (--htgc) resolves per
+   theme: the host supplies the particle base color via --htgc-light/-dark
+   when the wordmark is recolored, otherwise the theme accent shines
+   through. --htgs is the strength slider (peak alpha); --htgr is the
+   edge-damped radius written per frame (120px fallback = full radius). */
+[data-htglow] {
+    --htga: 0;
+    background-repeat: no-repeat;
+    transition: --htga 200ms ease-out;
+    background-image: radial-gradient(
+        var(--htgr, 120px) circle at var(--htgx, 50%) var(--htgy, 50%),
+        color-mix(in srgb, var(--htgc) calc(var(--htga) * var(--htgs, 0.05) * 100%), transparent),
+        transparent 70%
+    );
+}
+[data-htglow="dark"] { --htgc: var(--htgc-dark, var(--interactive-accent)); }
+[data-htglow="light"] { --htgc: var(--htgc-light, var(--interactive-accent)); }
+[data-htglow][data-htglow-on] {
+    --htga: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-htglow] { background-image: none; }
+}
+
+/* Dotscape: dot art */
+.workspace-leaf-content .view-content.dotscape-view-content{
+    padding-left: 0;
+    padding-right: 0;
+}
+body:not(.is-mobile) .workspace-leaf-content .view-content.dotscape-view-content{
+    padding-top: 0;
+}
+/* --dotscape-ground is the room kept under the lists for the scenery */
+.dotscape-view-content .home-tab{
+    position: relative;
+    padding-top: var(--dotscape-sky, 0px);
+    padding-bottom: max(var(--size-4-8), var(--dotscape-ground, 0px));
+}
+/* The art already separates the title from the top of the pane */
+.dotscape-view-content .dotscape-art:not(.behind) + .home-tab:not(.embedded) .home-tab-wordmark-wrapper{
+    margin-top: -36px;
+    margin-bottom: 0;
+}
+
+/* Narrow panes: logo beside the title, as on desktop, so the search bar stays high.
+   A title too long for that wraps below the logo. */
+.dotscape-view-content.dotscape-narrow .home-tab-wordmark-container:not(.logo-col){
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+.dotscape-view-content.dotscape-narrow .home-tab-wordmark{
+    margin: 0 8px !important;
+}
+.dotscape-view-content.dotscape-narrow .home-tab-logo{
+    margin: 0 !important;
+}
+.dotscape-view-content.dotscape-narrow .home-tab:not(.embedded) .home-tab-wordmark-wrapper{
+    margin-top: -20px;
+    margin-bottom: 8px;
+}
+.dotscape-view-content.dotscape-narrow .home-tab-searchbar{
+    width: 90% !important;
+}
+.dotscape-view-content.dotscape-narrow .home-tab-recent-files-container,
+.dotscape-view-content.dotscape-narrow .home-tab-bookmarked-files-container{
+    width: 90%;
+}

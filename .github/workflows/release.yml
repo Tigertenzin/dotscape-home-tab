@@ -1,0 +1,47 @@
+# Builds the plugin and attaches main.js, manifest.json and styles.css (what
+# Obsidian and BRAT install from) to the GitHub release for a version tag,
+# e.g. "0.5.1". The tag must match the version in manifest.json. Two ways in:
+# - push a tag: a release is created;
+# - publish a release from the GitHub website: its files are attached.
+name: Release
+
+on:
+  push:
+    tags:
+      - "*"
+  release:
+    types: [published]
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: Check tag matches manifest version
+        run: |
+          version="$(node -p "require('./manifest.json').version")"
+          if [ "$version" != "$TAG" ]; then
+            echo "Tag $TAG does not match manifest.json version $version"
+            exit 1
+          fi
+      - name: Attach files to the release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" main.js manifest.json styles.css --clobber
+          else
+            gh release create "$TAG" --title "$TAG" --generate-notes main.js manifest.json styles.css
+          fi

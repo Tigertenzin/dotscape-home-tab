@@ -1,0 +1,54 @@
+import { getIcon, type IconName } from "obsidian";
+
+interface lucideIconOptions{
+    size?: number,
+    strokeWidth?: number,
+    class?: string,
+    ariaLabel?: string,
+}
+
+export function getLucideIcon(iconId: IconName, options?: lucideIconOptions): SVGSVGElement | null {
+    const iconEl = getIcon(iconId)
+    if(iconEl) {
+        const size = options?.size ?? 24
+        iconEl.ariaLabel = options?.ariaLabel ?? ''
+
+        if(size !=24 || options?.strokeWidth !=2){
+            if (iconEl.hasClass('svg-icon')) {
+                iconEl.removeClass('svg-icon')
+            }
+        }
+        
+        if (options?.class) {
+            iconEl.addClass(options.class)
+        }
+        iconEl.setAttribute('width', size.toString())
+        iconEl.setAttribute('height', size.toString())
+        iconEl.setAttribute('stroke-width', (options?.strokeWidth ?? 2).toString())
+    
+        return iconEl
+    }
+    return null
+}
+
+export function addLucideIcon(parentElement: HTMLElement, iconId: IconName, options?: lucideIconOptions): void | null{
+    const icon = getLucideIcon(iconId, options)
+    if(icon) parentElement.appendChild(icon)
+}
+
+interface hotkeySuggestion{
+    hotkey: string,
+    action: string,
+}
+
+export function generateHotkeySuggestion(hotkeySuggestions: hotkeySuggestion[], containerClass: string): HTMLElement{
+    const hotkeySuggestionElement = createDiv(containerClass)
+
+    hotkeySuggestions.forEach((hotkeySuggestion) => {
+        const suggestionElement = hotkeySuggestionElement.createDiv('prompt-instruction')
+        suggestionElement.createSpan({text: hotkeySuggestion.hotkey}).addClass('prompt-instruction-command')
+        suggestionElement.createSpan({text: hotkeySuggestion.action})
+    })
+
+    return hotkeySuggestionElement        
+}

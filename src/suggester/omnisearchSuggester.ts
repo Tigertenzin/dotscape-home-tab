@@ -1,0 +1,177 @@
+import { Platform, TFile, View, type App } from 'obsidian'
+import type HomeTab from '../main'
+import type HomeTabSearchBar from "src/homeTabSearchbar"
+import { TextInputSuggester } from './suggester'
+import { generateHotkeySuggestion } from 'src/utils/htmlUtils'
+import { get } from 'svelte/store'
+import OmnisearchSuggestion from 'src/ui/svelteComponents/omnisearchSuggestion.svelte'
+import { concatenateStringsToRegex, escapeStringForRegExp } from 'src/utils/regexUtils'
+
+// Omnisearch exposes its API on the global window object
+declare global {
+    interface Window {
+        omnisearch: OmnisearchApi
+    }
+}
+
+export type OmnisearchApi = {
+    // Returns a promise that will contain the same results as the Vault modal
+    search: (query: string) => Promise<ResultNoteApi[]>,
+    // Refreshes the index
+    refreshIndex: () => Promise<void>
+    // Register a callback that will be called when the indexing is done
+    registerOnIndexed: (callback: () => void) => void,
+    // Unregister a callback that was previously registered
+    unregisterOnIndexed: (callback: () => void) => void,
+  }
+export type ResultNoteApi = {
+    score: number
+    path: string
+    excerpt: string
+    basename: string
+    foundWords: string[]
+    matches: SearchMatchApi[]
+}
+export type SearchMatchApi = {
+    match: string
+    offset: number
+}
+
+export default class OmnisearchSuggester extends TextInputSuggester<ResultNoteApi>{
+    // private files: SearchFile[]
+    private view: View
+    private plugin: HomeTab
+    private searchBar: HomeTabSearchBar
+
+    constructor(app: App, plugin: HomeTab, view: View, searchBar: HomeTabSearchBar) {
+        super(app, get(searchBar.searchBarEl), get(searchBar.suggestionContainerEl), {
+                containerClass: `home-tab-suggestion-container ${Platform.isPhone ? 'is-phone' : ''}`,
+                // suggestionItemClass: 'suggestion-item omnisearch-result',
+                additionalClasses: `${plugin.settings.selectionHighlight === 'accentColor' ? 'use-accent-color' : ''}`,
+                additionalModalInfo: plugin.settings.showShortcuts ? generateHotkeySuggestion([
+                    {hotkey: '↑↓', action: 'to navigate'},
+                    {hotkey: '↵', action: 'to open'},
+                    // {hotkey: 'shift ↵', action: 'to create'},
+                    {hotkey: 'ctrl ↵', action: 'to open in new tab'},
+                    {hotkey: 'esc', action: 'to dismiss'},], 
+                    'home-tab-hotkey-suggestions') : undefined
+                }, plugin.settings.searchDelay)
+        this.plugin = plugin
+        this.view = view
+        this.searchBar = searchBar
+
+        // Open file in new tab
+        this.scope.register(['Mod'], 'Enter', (e) => {
+            e.preventDefault()
+            const selectedItem = this.suggester.getSelectedItem()
+            if (selectedItem) this.useSelectedItem(selectedItem, true)
+        })
+    }
+
+    updateSearchBarContainerEl(isActive: boolean){
+        this.inputEl.parentElement?.toggleClass('is-active', isActive)
+    }
+
+    onOpen(): void {
+        this.updateSearchBarContainerEl(true)
+    }
+
+    onClose(): void {
+        this.updateSearchBarContainerEl(false)
+    }
+
+    // onNoSuggestion(): void {
+    //     const input = this.inputEl.value
+    //     if (!!input) {}
+    //     else{
+    //         this.close()
+    //     }
+    // }
+    
+    async getSuggestions(input: string): Promise<ResultNoteApi[]> {
+        // Looked up per search: Omnisearch may finish loading after this view does.
+        if (!window.omnisearch) return []
+        return (await window.omnisearch.search(input)).slice(0, this.plugin.settings.maxResults)
+    }
+
+    useSelectedItem(selectedItem: ResultNoteApi, newTab?: boolean): void {
+        // 对于 Omnisearch，使用简化的跳转策略
+        const pluginSettings = this.plugin.settings;
+        const headingMatch = selectedItem.matches?.find(match => 
+            match.match && selectedItem.path && match.match && 
+            match.match !== selectedItem.basename && match.offset > 0
+        );
+        
+        if (pluginSettings.autoJumpToHeading && headingMatch && headingMatch.match) {
+            const strategy = pluginSettings.headingJumpStrategy || 'smart';
+            
+            let shouldJump = false;
+            switch (strategy) {
+                case 'always':
+                    shouldJump = true;
+                    break;
+                case 'never':
+                    shouldJump = false;
+                    break;
+                case 'smart':
+                default: {
+                    // 智能模式：检查是否有文件名的直接匹配
+                    const filenameMatch = selectedItem.matches?.find(match =>
+                        match.offset === 0 || match.match === selectedItem.basename
+                    );
+                    shouldJump = !filenameMatch;
+                    break;
+                }
+            }
+            
+            if (shouldJump) {
+                const link = `${selectedItem.path}#${headingMatch.match}`;
+                void this.app.workspace.openLinkText(link, '', newTab ?? false);
+                return;
+            }
+        }
+        const file = this.app.vault.getAbstractFileByPath(selectedItem.path)
+        if(file && file instanceof TFile){
+            this.openFile(file, newTab)
+        }
+    }
+
+    
+    getDisplayElementProps(suggestion: ResultNoteApi): {nameToDisplay: string, filePath?: string, excerpt?: string}{
+        const nameToDisplay = suggestion.basename
+        let filePath: string | undefined = undefined
+        let excerpt: string | undefined = undefined
+        if(this.plugin.settings.showPath){
+            filePath = suggestion.path
+        }
+        if(this.plugin.settings.showOmnisearchExcerpt){
+            const words = suggestion.foundWords.filter(Boolean).map(word => escapeStringForRegExp(word))
+            excerpt = this.highlightMatches(suggestion.excerpt, words.length > 0 ? concatenateStringsToRegex(words, 'gi') : undefined)
+        }
+        return {
+            nameToDisplay: nameToDisplay,
+            filePath: filePath,
+            excerpt: excerpt
+        }
+    }
+
+    getDisplayElementComponentType(): typeof OmnisearchSuggestion{
+        return OmnisearchSuggestion
+    }
+
+    openFile(file: TFile, newTab?: boolean): void{
+        if(newTab){
+            void this.app.workspace.createLeafInTabGroup().openFile(file)
+        }
+        else{
+            void this.view.leaf.openFile(file);
+        }
+    }
+
+    /** Omnisearch already escapes the excerpt; highlight only its text, never inside a <br> or an entity. */
+    private highlightMatches(content: string, regexMatches: RegExp | undefined): string{
+        if (!regexMatches) return content
+        return content.split(/(<br\s*\/?>|&[a-z0-9#]+;)/i).map((part, index) => index % 2 === 1 ? part
+            : part.replace(regexMatches, (match: string) => `<span class="suggestion-highlight omnisearch-highlight omnisearch-default-highlight">${match}</span>`)).join('')
+    }
+}
