@@ -1,3 +1,4 @@
+import { addScenePreview } from './art/still'
 import { App, Setting, PluginSettingTab, normalizePath, Platform, getIconIds, ColorComponent } from 'obsidian'
 import type { IconName, SettingDefinition, SettingDefinitionItem, SettingDefinitionRender } from 'obsidian'
 import type HomeTab from './main'
@@ -513,7 +514,7 @@ export class HomeTabSettingTab extends PluginSettingTab {
                     {
                         type: 'page',
                         name: 'Scenes to include',
-                        desc: 'Switch off any scene you would rather not see.',
+                        desc: 'See every scene, and switch off any you would rather not have.',
                         items: [...new Set(Object.keys(SCENES).map(sceneGroup))].map((group) => ({
                             type: 'group' as const,
                             heading: group,
@@ -521,6 +522,7 @@ export class HomeTabSettingTab extends PluginSettingTab {
                                 name: SCENES[key].name,
                                 desc: `${SCENES[key].surprise ? 'Dramatic. ' : ''}${sentence(SCENES[key].times)}`,
                                 render: (setting: Setting) => {
+                                    addScenePreview(setting.settingEl, key)
                                     setting.addToggle((toggle) => toggle.setValue(!s.hiddenScenes.includes(key)).onChange((on) => {
                                         s.hiddenScenes = on ? s.hiddenScenes.filter((id) => id !== key) : [...s.hiddenScenes, key]
                                         void this.plugin.saveSettings()

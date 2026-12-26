@@ -129,15 +129,18 @@ export function branch(g: Stage, side: 1 | -1, wood: number[], seed: number, tip
     limb(x, g.sky * 0.62, 0.32, reach * 0.55, 3.6, 2)
 }
 
-/** Fills a fuzzy round clump, lit from the top left. */
-export function clump(g: Stage, x: number, y: number, r: number, colours: number[], glyph: string, density = 0.86): void {
+/**
+ * Fills a fuzzy round clump, lit from the top left. A clump that moves needs its own `seed`,
+ * which fixes its outline and texture to it; otherwise they follow its place on the page.
+ */
+export function clump(g: Stage, x: number, y: number, r: number, colours: number[], glyph: string, density = 0.86, seed?: number): void {
+    const phase = seed ?? x, c0 = seed === undefined ? 0 : Math.round(x / g.size.cellW) - seed * 31, r0 = seed === undefined ? 0 : Math.round(y / g.size.cellH)
     g.each(x - r, y - r, x + r, y + r, (px, py, c, row) => {
-        const edge = r * (0.82 + 0.18 * Math.sin(Math.atan2(py - y, px - x) * 5 + x))
-        if (Math.hypot(px - x, py - y) > edge || hash(c * 3 + 1, row) > density) return
-        g.cell(c, row, g.shade(colours, 0.5 - ((px - x) * 0.35 + (py - y) * 0.75) / r * 0.55, c, row), glyph)
+        const edge = r * (0.82 + 0.18 * Math.sin(Math.atan2(py - y, px - x) * 5 + phase))
+        if (Math.hypot(px - x, py - y) > edge || hash((c - c0) * 3 + 1, row - r0) > density) return
+        g.cell(c, row, g.shade(colours, 0.5 - ((px - x) * 0.35 + (py - y) * 0.75) / r * 0.55, c - c0, row - r0), glyph)
     })
 }
-
 
 /** Fills a disc; `paint` gets positions relative to the centre in units of the radius. */
 export function disc(g: Stage, x: number, y: number, r: number, paint: (u: number, v: number, c: number, row: number) => number | null, glyph = 'o'): void {
@@ -205,11 +208,11 @@ export function pines(g: Stage, seed: number, gap: [number, number], size: [numb
     }
 }
 
-/** A tree with a round crown of clumps. */
-export function roundTree(g: Stage, x: number, base: number, h: number, wood: number[], colours: number[], seed: number, glyph = '@'): void {
+/** A tree with a round crown of clumps. Set `moving` if it is drawn in a new place each frame. */
+export function roundTree(g: Stage, x: number, base: number, h: number, wood: number[], colours: number[], seed: number, glyph = '@', moving = false): void {
     rect(g, x - h * 0.02 - 1.4, base - h * 0.6, x + h * 0.02 + 1.4, base, (_u, _v, c, r) => g.shade(wood, 0.4, c, r), '|')
     const crown: [number, number, number][] = [[-0.3, 0.6, 0.2], [0.3, 0.62, 0.2], [0, 0.6, 0.23], [-0.16, 0.78, 0.2], [0.17, 0.8, 0.19]]
-    crown.forEach(([cx, cy, size], k) => clump(g, x + (cx + (hash(k, seed) - 0.5) * 0.1) * h, base - h * cy, h * (size + 0.05 * hash(k + 9, seed)), colours, glyph, 0.95))
+    crown.forEach(([cx, cy, size], k) => clump(g, x + (cx + (hash(k, seed) - 0.5) * 0.1) * h, base - h * cy, h * (size + 0.05 * hash(k + 9, seed)), colours, glyph, 0.95, moving ? seed * 5 + k : undefined))
 }
 
 /** Drifting fog that softens whatever is behind it. Its top and bottom are uneven and melt away. */

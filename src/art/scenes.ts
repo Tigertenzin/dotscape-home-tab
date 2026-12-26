@@ -4,6 +4,7 @@ import { aurora, cabin, frozenLake, snowstorm, snowyCity } from './scenes/winter
 import { lanterns, pond, tulips } from './scenes/spring'
 import { desert, fireworks, lighthouse, reef, sunflowers, thunder } from './scenes/summer'
 import { campfire, pumpkins, skyline, valley, wheat } from './scenes/autumn'
+import { bridge, isles, ride, rooftop, ruins, train } from './scenes/adventure'
 import type { Scene } from './scenes/shared'
 
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn'
@@ -17,10 +18,13 @@ interface Entry extends Scene {
     times: DayPart[]
     /** Dramatic scenes stay out of the normal rotation. */
     surprise?: boolean
+    /** Settings heading, when it isn't the season. */
+    group?: string
 }
 
 const ALL: Season[] = ['winter', 'spring', 'summer', 'autumn']
 const add = (scene: Scene, seasons: Season[], times: DayPart[], surprise = false): Entry => ({ ...scene, seasons, times, surprise })
+const game = (scene: Scene, seasons: Season[], times: DayPart[]): Entry => ({ ...add(scene, seasons, times), group: 'Game-inspired' })
 
 export const SCENES: Record<string, Entry> = {
     frozenLake: add(frozenLake, ['winter'], ['morning']),
@@ -53,12 +57,19 @@ export const SCENES: Record<string, Entry> = {
 
     stars: add(night, ALL, ['night']),
     skyline: add(skyline, ALL, ['night']),
+
+    ride: game(ride, ['spring', 'summer'], ['morning', 'day']),
+    bridge: game(bridge, ALL, ['evening']),
+    train: game(train, ALL, ['night']),
+    rooftop: game(rooftop, ['spring', 'autumn'], ['evening']),
+    ruins: game(ruins, ['spring', 'summer'], ['morning']),
+    isles: game(isles, ALL, ['day']),
 }
 
 export const SEASON_NAMES: Record<Season, string> = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' }
 
 /** The heading a scene is listed under. */
-export const sceneGroup = (id: string): string => SCENES[id].seasons.length === ALL.length ? 'Any season' : SEASON_NAMES[SCENES[id].seasons[0]]
+export const sceneGroup = (id: string): string => SCENES[id].group ?? (SCENES[id].seasons.length === ALL.length ? 'Any season' : SEASON_NAMES[SCENES[id].seasons[0]])
 
 export function seasonOf(now: Date): Season {
     const month = now.getMonth()

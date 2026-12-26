@@ -4,9 +4,9 @@ A new tab page for Obsidian with a small, animated dot art scene around your log
 
 ![A new tab with the winter cabin scene](docs/new-tab.png)
 
-There are 26 scenes. By default each new tab picks one that suits the season and the time of day, and a few dramatic ones (a snowstorm, a thunderstorm, fireworks) turn up as rare surprises.
+There are 32 scenes, six of them in the spirit of adventure and role-playing games. By default each new tab picks one that suits the season and the time of day, and a few dramatic ones (a snowstorm, a thunderstorm, fireworks) turn up as rare surprises.
 
-![Nine of the scenes](docs/scenes.png)
+![Twelve of the scenes](docs/scenes.png)
 
 ## What it does
 

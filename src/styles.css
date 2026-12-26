@@ -376,3 +376,27 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.dotscape-view-content
     text-align: left;
     white-space: nowrap;
 }
+
+/* Settings: a still picture beside each scene */
+.setting-item.dotscape-scene-row{
+    align-items: center;
+    gap: var(--size-4-4);
+}
+.dotscape-scene-row .setting-item-info{
+    min-width: 0;
+    margin-inline-end: 0;
+}
+.dotscape-scene-preview{
+    flex: none;
+    width: 208px;
+    height: 96px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background-color: var(--background-primary);
+    image-rendering: pixelated;
+}
+.is-phone .dotscape-scene-preview{
+    width: 138px;
+    height: 64px;
+    image-rendering: auto;
+}
