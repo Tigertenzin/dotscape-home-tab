@@ -498,7 +498,7 @@ export class HomeTabSettingTab extends PluginSettingTab {
                 type: 'group',
                 heading: 'Dot art',
                 items: [
-                    this.dropdownWithReset('scene', 'Scene', 'How each new tab chooses its scene. You can also click the scene name on the page for the next one, or right-click it for the full list.', {
+                    this.dropdownWithReset('scene', 'Scene', 'How each new tab chooses its scene. You can also click the scene name on the page for the next one that suits the season, or right-click it for the full list.', {
                         auto: 'Match season and time of day',
                         season: 'Match season',
                         time: 'Match time of day',

@@ -1,5 +1,5 @@
 import { NARROW_PANE } from '../settings'
-import { SCENES, pickScene, seasonOf, type PickRules } from './scenes'
+import { SCENES, nextScene, pickScene, seasonOf, type PickRules } from './scenes'
 import { Stage, clamp, type Box, type Pointer, type SceneTick, type StageSize } from './stage'
 
 export type ArtPosition = 'banner' | 'behind'
@@ -95,9 +95,8 @@ export class DotEngine {
         this.show(pickScene(mode, rules, lastScene))
     }
 
-    nextScene(): void {
-        const ids = Object.keys(SCENES)
-        this.show(ids[(ids.indexOf(this.sceneId) + 1) % ids.length])
+    nextScene(mode: string, hidden: string[]): void {
+        this.show(nextScene(this.sceneId, mode, hidden))
     }
 
     show(id: string): void {

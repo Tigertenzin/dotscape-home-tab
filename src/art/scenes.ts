@@ -90,6 +90,18 @@ const isFireworkNight = (now: Date): boolean => {
     return ['12/31', '1/1', '7/4'].includes(date) && ['evening', 'night'].includes(dayPartOf(now))
 }
 
+/**
+ * The scene after `id`, for the button on the page: only those that suit the season,
+ * unless scenes are chosen regardless of it ('time' or 'random').
+ */
+export function nextScene(id: string, mode: string, hidden: string[], now = new Date()): string {
+    const anySeason = mode === 'random' || mode === 'time', season = seasonOf(now), all = Object.keys(SCENES)
+    const suits = (key: string): boolean => anySeason || SCENES[key].seasons.includes(season)
+    // Look onwards from this scene, wrapping round, so each one comes up in turn
+    const from = all.indexOf(id), ahead = [...all.slice(from + 1), ...all.slice(0, from)]
+    return ahead.find((key) => suits(key) && !hidden.includes(key)) ?? ahead.find(suits) ?? id
+}
+
 const CHANCE: Record<Surprises, number> = { never: 0, rare: 0.07, sometimes: 0.22, often: 0.45 }
 
 export interface PickRules { surprises: Surprises; hidden: string[] }

@@ -50,9 +50,12 @@
     }
 </script>
 
+<!-- In its own layer above the page, so the title's wide margins never cover it -->
+<div class="dotscape-corner" class:behind={position === 'behind'}>
+    <button type="button" class="dotscape-next clickable-icon" aria-label="Next scene this season (right-click to choose)" on:contextmenu={chooseScene} bind:this={buttonEl} on:click={() => engine?.nextScene(scene, rules.hidden)}>{sceneName} ↻</button>
+</div>
 <div class="dotscape-art" class:behind={position === 'behind'} bind:this={rootEl}>
     <canvas bind:this={canvasEl}></canvas>
-    <button type="button" class="dotscape-next clickable-icon" aria-label="Next scene (right-click to choose)" on:contextmenu={chooseScene} bind:this={buttonEl} on:click={() => engine?.nextScene()}>{sceneName} ↻</button>
 </div>
 
 <style>
@@ -65,6 +68,15 @@
         top: 0;
         height: 0;
     }
+    .dotscape-corner{
+        position: relative;
+        z-index: 3;
+        height: 0;
+    }
+    .dotscape-corner.behind{
+        position: sticky;
+        top: 0;
+    }
     canvas{
         display: block;
     }
@@ -75,7 +87,6 @@
         position: absolute;
         top: 6px;
         right: 8px;
-        z-index: 2;
         height: auto;
         padding: 4px 8px;
         line-height: 1.3;
