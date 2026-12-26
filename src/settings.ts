@@ -76,7 +76,7 @@ export interface HomeTabSettings extends ObjectKeys{
     titleMarginBottom: number
     titleMarginLeft: number
     particleEffect: boolean
-    particleEffectColorMode: 'original' | 'monochrome' | 'gradient'
+    particleEffectColorMode: 'original' | 'accent' | 'accentGradient' | 'monochrome' | 'gradient'
     particleEffectPreserveShading: boolean
     particleEffectColor: string
     particleEffectColorDark: string
@@ -94,10 +94,6 @@ export interface HomeTabSettings extends ObjectKeys{
     particleEffectGlow: number
     particleEffectScale: number
     particleEffectScaleMobile: number
-    particleEffectSpacing: number
-    particleEffectDotSize: number
-    particleEffectAdaptiveSize: boolean
-    particleEffectShape: 'square' | 'circle'
     particleEffectCanvasPaddingTop: number
     particleEffectCanvasPaddingBottom: number
     particleEffectDisturbRadius: number
@@ -231,10 +227,6 @@ export const DEFAULT_SETTINGS: HomeTabSettings = {
     particleEffectScale: 2,
     // Mobile renders at 1× so the zoomed canvas never overflows the narrow layout.
     particleEffectScaleMobile: 1,
-    particleEffectSpacing: 1.3,
-    particleEffectDotSize: 0.45,
-    particleEffectAdaptiveSize: false,
-    particleEffectShape: 'square',
     particleEffectCanvasPaddingTop: 40,
     particleEffectCanvasPaddingBottom: 0,
     particleEffectDisturbRadius: 40,
@@ -325,6 +317,8 @@ export function normalizeParticleCanvasSettings(settings: HomeTabSettings, saved
         if (saved.particleEffectCanvasPaddingBottom == null) settings.particleEffectCanvasPaddingBottom = legacy
     }
     delete (settings as HomeTabSettings & { particleEffectCanvasPadding?: number }).particleEffectCanvasPadding
+    // The dots now always match the scenes, so these no longer exist
+    for (const key of ['particleEffectSpacing', 'particleEffectDotSize', 'particleEffectAdaptiveSize', 'particleEffectShape']) delete (settings as unknown as Record<string, unknown>)[key]
 }
 
 /** Keep persisted vault statistic selections limited to the complete, known order. */
@@ -363,14 +357,63 @@ export function isDarkTheme(): boolean {
     return document.body.classList.contains('theme-dark')
 }
 
+type ParticleColorSetting = HomeTabSettings['particleEffectColorMode']
+export const isGradientMode = (mode: ParticleColorSetting): boolean => mode === 'gradient' || mode === 'accentGradient'
+export const isAccentMode = (mode: ParticleColorSetting): boolean => mode === 'accent' || mode === 'accentGradient'
+/** Plain icons and text have no light and dark parts worth keeping. */
+export const hasShadedLogo = (settings: HomeTabSettings): boolean => settings.logoType !== 'none' && settings.logoType !== 'lucideIcon'
+
+const hex = (rgb: number[]): string => '#' + rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
+const channels = (color: string): number[] => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))
+
+/** What a theme color variable is right now, as RGB channels. */
+function themeColor(el: HTMLElement, variable: string): number[] {
+    const probe = el.createSpan()
+    probe.setCssStyles({ color: `var(${variable})`, transition: 'none' })
+    const color = (el.ownerDocument.defaultView ?? window).getComputedStyle(probe).color
+    probe.remove()
+    // Themes may write colors in any CSS notation: let a canvas read it
+    const ctx = createEl('canvas', { attr: { width: 1, height: 1 } }).getContext('2d')
+    if (!ctx) return [128, 128, 128]
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+}
+
+/** Contrast between two colors, from 1 (the same) to 21 (black on white). */
+function contrast(a: number[], b: number[]): number {
+    const [low, high] = [a, b].map((color) => {
+        const [r, g, bl] = color.map((v) => v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+    }).sort((x, y) => x - y)
+    return (high + 0.05) / (low + 0.05)
+}
+
+/**
+ * The accent color the theme is showing right now, as a hex value. Some themes
+ * pick one close to the background, for buttons with text on top. Dots in that
+ * color would be hard to see, so it is brightened or deepened until they aren't.
+ */
+export function accentColor(el: HTMLElement): string {
+    const background = themeColor(el, '--background-primary'), dark = isDarkTheme()
+    let color = themeColor(el, '--interactive-accent')
+    for (let i = 0; i < 60 && contrast(color, background) < 3; i++) color = color.map((v) => dark ? Math.min(255, v * 1.04 + 1) : v * 0.96)
+    return hex(color)
+}
+
 /**
  * Particle colors follow the theme: monochrome/gradient modes resolve the
  * per-theme value, falling back to the light color when the dark one was
- * never set (older data.json) or was cleared.
+ * never set (older data.json) or was cleared. The accent modes use the
+ * accent color, and blend it with a lighter (dark theme) or deeper shade.
  */
-export function effectiveParticleEffectColors(settings: HomeTabSettings): { color: string; color2: string } {
+export function effectiveParticleEffectColors(settings: HomeTabSettings, el: HTMLElement): { color: string; color2: string } {
     const pick = (value: string | undefined, fallback: string): string =>
         value && value.trim() !== '' ? value : fallback
+    if (isAccentMode(settings.particleEffectColorMode)) {
+        const color = accentColor(el), dark = isDarkTheme()
+        return { color, color2: hex(channels(color).map((v) => dark ? v + (255 - v) * 0.65 : v * 0.5)) }
+    }
     if (isDarkTheme()) {
         return {
             color: pick(settings.particleEffectColorDark, settings.particleEffectColor),
@@ -1111,12 +1154,12 @@ export class HomeTabSettingTab extends PluginSettingTab {
                                         name: t.setting.particleEffectPreserveShading.name,
                                         desc: t.setting.particleEffectPreserveShading.desc,
                                         control: { type: 'toggle', key: 'particleEffectPreserveShading', defaultValue: DEFAULT_SETTINGS.particleEffectPreserveShading },
-                                        visible: () => s.particleEffect && s.particleEffectColorMode !== 'original',
+                                        visible: () => s.particleEffect && s.particleEffectColorMode !== 'original' && (!isAccentMode(s.particleEffectColorMode) || hasShadedLogo(s)),
                                     },
                                     {
                                         name: t.setting.particleEffectColor.name,
                                         desc: t.setting.particleEffectColor.desc,
-                                        visible: () => s.particleEffect && s.particleEffectColorMode !== 'original',
+                                        visible: () => s.particleEffect && (s.particleEffectColorMode === 'monochrome' || s.particleEffectColorMode === 'gradient'),
                                         render: (setting) => this.renderThemeColorSetting(setting, t, 'particleEffectColor'),
                                     },
                                     {
@@ -1127,39 +1170,16 @@ export class HomeTabSettingTab extends PluginSettingTab {
                                     },
                                     {
                                         ...this.sliderWithReset('particleEffectGradientArea', t.setting.particleEffectGradientArea.name, t.setting.particleEffectGradientArea.desc, 10, 90, 5),
-                                        visible: () => s.particleEffect && s.particleEffectColorMode === 'gradient' && s.particleEffectGradientAnimation !== 'breathe',
+                                        visible: () => s.particleEffect && isGradientMode(s.particleEffectColorMode) && s.particleEffectGradientAnimation !== 'breathe',
                                     },
                                     {
                                         ...this.sliderWithReset('particleEffectGradientAngle', t.setting.particleEffectGradientAngle.name, t.setting.particleEffectGradientAngle.desc, 0, 360, 5),
-                                        visible: () => s.particleEffect && s.particleEffectColorMode === 'gradient' && s.particleEffectGradientAnimation !== 'breathe',
+                                        visible: () => s.particleEffect && isGradientMode(s.particleEffectColorMode) && s.particleEffectGradientAnimation !== 'breathe',
                                     },
                                     {
                                         ...this.sliderWithReset('particleEffectGradientTransition', t.setting.particleEffectGradientTransition.name, t.setting.particleEffectGradientTransition.desc, 0, 100, 5),
-                                        visible: () => s.particleEffect && s.particleEffectColorMode === 'gradient' && s.particleEffectGradientAnimation !== 'breathe',
+                                        visible: () => s.particleEffect && isGradientMode(s.particleEffectColorMode) && s.particleEffectGradientAnimation !== 'breathe',
                                     },
-                                ],
-                            },
-                            {
-                                type: 'group',
-                                heading: t.group.particle,
-                                items: [
-                                    {
-                                        ...this.sliderWithReset('particleEffectSpacing', t.setting.particleEffectSpacing.name, t.setting.particleEffectSpacing.desc, 1, 3, 0.1),
-                                        visible: () => s.particleEffect,
-                                    },
-                                    {
-                                        ...this.sliderWithReset('particleEffectDotSize', t.setting.particleEffectDotSize.name, t.setting.particleEffectDotSize.desc, 0.2, 1, 0.05),
-                                        visible: () => s.particleEffect,
-                                    },
-                                    {
-                                        name: t.setting.particleEffectAdaptiveSize.name,
-                                        desc: t.setting.particleEffectAdaptiveSize.desc,
-                                        control: { type: 'toggle', key: 'particleEffectAdaptiveSize', defaultValue: DEFAULT_SETTINGS.particleEffectAdaptiveSize },
-                                        visible: () => s.particleEffect,
-                                    },
-                                    this.dropdownWithReset('particleEffectShape', t.setting.particleEffectShape.name, t.setting.particleEffectShape.desc, t.setting.particleEffectShape.options, {
-                                        visible: () => s.particleEffect,
-                                    }),
                                 ],
                             },
                             {
@@ -1167,16 +1187,16 @@ export class HomeTabSettingTab extends PluginSettingTab {
                                 heading: t.group.particleEffects,
                                 items: [
                                     this.dropdownWithReset('particleEffectGradientAnimation', t.setting.particleEffectGradientAnimation.name, t.setting.particleEffectGradientAnimation.desc, t.setting.particleEffectGradientAnimation.options, {
-                                        visible: () => s.particleEffect && s.particleEffectColorMode === 'gradient',
+                                        visible: () => s.particleEffect && isGradientMode(s.particleEffectColorMode),
                                         refreshDomAfterChange: true,
                                     }),
                                     {
                                         ...this.sliderWithReset('particleEffectGradientFrequency', t.setting.particleEffectGradientFrequency.name, t.setting.particleEffectGradientFrequency.desc, 0.25, 4, 0.05),
-                                        visible: () => s.particleEffect && s.particleEffectColorMode === 'gradient' && s.particleEffectGradientAnimation !== 'static',
+                                        visible: () => s.particleEffect && isGradientMode(s.particleEffectColorMode) && s.particleEffectGradientAnimation !== 'static',
                                     },
                                     {
                                         ...this.sliderWithReset('particleEffectGradientPause', t.setting.particleEffectGradientPause.name, t.setting.particleEffectGradientPause.desc, 0, 10, 0.25),
-                                        visible: () => s.particleEffect && s.particleEffectColorMode === 'gradient' && s.particleEffectGradientAnimation !== 'static',
+                                        visible: () => s.particleEffect && isGradientMode(s.particleEffectColorMode) && s.particleEffectGradientAnimation !== 'static',
                                     },
                                     this.dropdownWithReset('particleEffectAmbientMotion', t.setting.particleEffectAmbientMotion.name, t.setting.particleEffectAmbientMotion.desc, t.setting.particleEffectAmbientMotion.options, {
                                         visible: () => s.particleEffect,

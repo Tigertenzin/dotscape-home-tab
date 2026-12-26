@@ -11,9 +11,10 @@
  * reusable and testable outside the plugin UI layer.
  */
 
+import { dotFor, latticeFor } from '../art/lattice'
+
 export type ParticleColorMode = 'original' | 'monochrome' | 'gradient'
 export type GradientAnimation = 'static' | 'cycle' | 'breathe'
-export type ParticleShape = 'square' | 'circle'
 
 export interface ParticleWordmarkOptions {
     colorMode: ParticleColorMode
@@ -40,14 +41,6 @@ export interface ParticleWordmarkOptions {
     glow?: number
     /** Enlargement of the canvas content relative to the original wordmark box. */
     zoom: number
-    /** Lattice spacing between sampled particles, CSS pixels. */
-    spacing: number
-    /** Radius of a single particle, CSS pixels (before zoom). */
-    dotSize: number
-    /** Preserve particle gaps and shrink particles near the glyph edge (default true). */
-    adaptiveSize: boolean
-    /** Outline shape of each particle (default square). */
-    shape?: ParticleShape
     /** Vertical safety space, in CSS pixels after zoom (defaults: top 50, bottom 30). */
     canvasPaddingTop: number
     canvasPaddingBottom: number
@@ -210,9 +203,10 @@ const RECOVERY_SPEED_MIN = 0.6
 const RECOVERY_SPEED_MAX = 2.5
 const MAX_FRAME_STEPS = 3 // a stalled frame (hidden tab, long task) counts as at most 3 reference steps
 const GLOW_BLUR_PX = 6
-const MAX_PARTICLES = 15000
+const MAX_PARTICLES = 30000
+/** How much of a dot's square the ink has to cover for the dot to be drawn. */
+const MIN_COVERAGE = 0.45
 const RESIZE_DEBOUNCE_MS = 200
-const MIN_ALPHA = 128
 const TOUCH_REPULSION_FACTOR = 0.85
 // Touch devices have no hover: instead of the persistent cursor repulsion
 // field, every tap fires a one-shot radial burst. The burst radius is a bit
@@ -306,7 +300,6 @@ export class ParticleWordmarkEngine {
     private readonly gradientPause: number
     private readonly motionFrequency: number
     private readonly glow: number
-    private readonly shape: ParticleShape
     private readonly colorA: RGB
     private readonly colorB: RGB
     /** Effective recovery speed (option value clamped to the supported range). */
@@ -473,7 +466,6 @@ export class ParticleWordmarkEngine {
         this.gradientPause = Number.isFinite(options.gradientPause) ? Math.min(10, Math.max(0, options.gradientPause)) : 0
         this.motionFrequency = Math.max(options.motionFrequency ?? 1, 0.01)
         this.glow = Number.isFinite(options.glow) ? Math.min(1, Math.max(0, options.glow ?? 0)) : 0
-        this.shape = options.shape === 'circle' ? 'circle' : 'square'
         this.colorA = parseHexColor(options.color)
         this.colorB = parseHexColor(options.color2)
         // Tolerate an undefined value (settings loaded from an older schema).
@@ -763,22 +755,21 @@ export class ParticleWordmarkEngine {
     private sampleParticles(offscreen: HTMLCanvasElement, context: CanvasRenderingContext2D): Particle[] {
         const { data } = context.getImageData(0, 0, offscreen.width, offscreen.height)
         const mono = this.colorMode === 'monochrome' ? parseHexColor(this.options.color) : null
-        // A sparse lattice cannot represent thin strokes. Bound legacy values
-        // too, without rewriting the user's stored settings.
-        const spacing = Number.isFinite(this.options.spacing) ? Math.min(Math.max(this.options.spacing, 1), 3) : 2
-        let step = spacing * this.scale // device pixels
-        const edges = this.options.adaptiveSize === false ? null : this.inkEdgeDistances(data, offscreen.width, offscreen.height)
-        let particles = this.collectParticles(data, edges, offscreen.width, offscreen.height, step, mono)
+        // The same dots as the scenes behind the page
+        const { ratio, step } = latticeFor(this.container.ownerDocument.defaultView ?? window)
+        let cell = step / ratio
+        let dot = dotFor(step) / ratio
+        let particles = this.collectParticles(data, offscreen.width, offscreen.height, cell, dot, mono)
         while (particles.length > MAX_PARTICLES) {
-            step *= 2
-            particles = this.collectParticles(data, edges, offscreen.width, offscreen.height, step, mono)
+            cell *= 2
+            dot *= 2
+            particles = this.collectParticles(data, offscreen.width, offscreen.height, cell, dot, mono)
         }
         this.gradientShadeIndices = [...new Set(particles.map(particle => particle.shadeIndex))]
         if (this.glow > 0) {
             let area = 0
             for (const particle of particles) area += 4 * particle.radius * particle.radius
-            const cellSize = step / this.scale * this.zoom
-            this.glowDensity = particles.length ? Math.min(1, Math.max(0.01, area / (particles.length * cellSize * cellSize))) : 0.25
+            this.glowDensity = particles.length ? Math.min(1, Math.max(0.01, area / (particles.length * cell * cell))) : 0.25
         }
         this.updateGradientAxis(particles)
         return particles
@@ -808,31 +799,13 @@ export class ParticleWordmarkEngine {
         this.gradientAxis = { centerX: x + dx * shift, centerY: y + dy * shift, extent: Math.max(0.5, (max - min) / 2) }
     }
 
-    /** Square distance to transparent ink, computed once per raster, never per frame. */
-    private inkEdgeDistances(data: Uint8ClampedArray, width: number, height: number): Uint16Array {
-        const distances = new Uint16Array(width * height)
-        for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
-                const i = y * width + x
-                if (data[i * 4 + 3] <= MIN_ALPHA) continue
-                if (x === 0 || y === 0 || x === width - 1 || y === height - 1) distances[i] = 1
-                else distances[i] = 1 + Math.min(distances[i - 1], distances[i - width - 1], distances[i - width], distances[i - width + 1])
-            }
-        }
-        for (let y = height - 2; y > 0; y--) {
-            for (let x = width - 2; x > 0; x--) {
-                const i = y * width + x
-                if (distances[i]) distances[i] = Math.min(distances[i], 1 + Math.min(distances[i + 1], distances[i + width - 1], distances[i + width], distances[i + width + 1]))
-            }
-        }
-        return distances
-    }
-
-    private collectParticles(data: Uint8ClampedArray, edges: Uint16Array | null, width: number, height: number, step: number, mono: RGB | null): Particle[] {
+    /**
+     * Turns the rasterized wordmark into dots on the lattice. Each dot looks at
+     * the whole square it stands for, so thin strokes keep an even width.
+     */
+    private collectParticles(data: Uint8ClampedArray, width: number, height: number, cell: number, dot: number, mono: RGB | null): Particle[] {
         const particles: Particle[] = []
-        const size = Number.isFinite(this.options.dotSize) ? Math.min(Math.max(this.options.dotSize, 0.2), 1) : 0.5
-        // Keep at least 20% air between adjacent particles, even at maximum size.
-        const radius = edges ? Math.min(size, step / this.scale * 0.4) : size
+        const size = cell / this.zoom * this.scale // raster pixels per dot
         // Content box in device pixels (the raster pads it by rasterPad on
         // every side); samples on or beyond its inset border are dropped —
         // that is where clipped ink and glyph fringes would smear into a
@@ -842,29 +815,31 @@ export class ParticleWordmarkEngine {
         const maxX = width - this.rasterPad * this.scale - inset
         const minY = minX
         const maxY = height - this.rasterPad * this.scale - inset
-        for (let y = Math.max(1, Math.floor(step / 2)); y < height - 1; y += step) {
-            if (y < minY || y > maxY) continue
-            for (let x = Math.max(1, Math.floor(step / 2)); x < width - 1; x += step) {
-                if (x < minX || x > maxX) continue
-                // Spacing × devicePixelRatio can be fractional. Keep the lattice
-                // positions, but sample whole pixels so RGBA channels stay aligned.
-                const index = (Math.floor(y) * width + Math.floor(x)) * 4
-                if (data[index + 3] <= MIN_ALPHA) continue
-                // Content coords -> canvas-local coords: the rasterized content
-                // is drawn centered on the zoomed canvas, so positions scale by zoom.
-                // The raster pad is translated headroom, not content: subtract it
-                // before mapping into canvas space.
-                const hx = (x / this.scale - this.rasterPad) * this.zoom
-                const hy = (y / this.scale - this.rasterPad) * this.zoom + this.canvasPaddingTop
-                const luma = (data[index] + data[index + 1] + data[index + 2]) / 3
-                const shade = Math.min(SHADE_MAX, Math.max(SHADE_MIN, luma / LUMA_REFERENCE))
-                const shadeIndex = Math.round((shade - SHADE_MIN) / SHADE_STEP)
-                let fill: string
-                if (mono) {
-                    fill = rgbFillString(shadeRgb(mono, this.options.preserveShading === false ? 1 : shade))
-                } else {
-                    fill = rgbFillString({ r: data[index], g: data[index + 1], b: data[index + 2] })
+        const rows = Math.ceil(this.cssHeight / cell), columns = Math.ceil(this.cssWidth / cell)
+        for (let row = 0; row < rows; row++) {
+            // Canvas-local coords -> raster pixels: undo the padding and the zoom
+            const top = ((row * cell - this.canvasPaddingTop) / this.zoom + this.rasterPad) * this.scale
+            if (top + size / 2 < minY || top + size / 2 > maxY) continue
+            const y0 = Math.max(0, Math.round(top)), y1 = Math.min(height, Math.max(y0 + 1, Math.round(top + size)))
+            for (let column = 0; column < columns; column++) {
+                const left = (column * cell / this.zoom + this.rasterPad) * this.scale
+                if (left + size / 2 < minX || left + size / 2 > maxX) continue
+                const x0 = Math.max(0, Math.round(left)), x1 = Math.min(width, Math.max(x0 + 1, Math.round(left + size)))
+                let r = 0, g = 0, b = 0, ink = 0
+                for (let y = y0; y < y1; y++) {
+                    for (let x = x0, index = (y * width + x0) * 4; x < x1; x++, index += 4) {
+                        const alpha = data[index + 3]
+                        ink += alpha
+                        r += data[index] * alpha
+                        g += data[index + 1] * alpha
+                        b += data[index + 2] * alpha
+                    }
                 }
+                if (ink < MIN_COVERAGE * 255 * (y1 - y0) * (x1 - x0)) continue
+                const source = { r: Math.round(r / ink), g: Math.round(g / ink), b: Math.round(b / ink) }
+                const shade = Math.min(SHADE_MAX, Math.max(SHADE_MIN, (source.r + source.g + source.b) / 3 / LUMA_REFERENCE))
+                const hx = column * cell + dot / 2
+                const hy = row * cell + dot / 2
                 particles.push({
                     x: hx,
                     y: hy,
@@ -872,11 +847,9 @@ export class ParticleWordmarkEngine {
                     hy,
                     vx: 0,
                     vy: 0,
-                    // Shrink boundary particles so enlarged dots retain the
-                    // source silhouette rather than spilling into counters/gaps.
-                    radius: (edges ? Math.max(0.2, Math.min(radius, (edges[index / 4] - 0.5 - Math.max(x % 1, y % 1)) / this.scale)) : radius) * this.zoom,
-                    fill,
-                    shadeIndex,
+                    radius: dot / 2,
+                    fill: rgbFillString(mono ? shadeRgb(mono, this.options.preserveShading === false ? 1 : shade) : source),
+                    shadeIndex: Math.round((shade - SHADE_MIN) / SHADE_STEP),
                 })
             }
         }
@@ -1360,24 +1333,6 @@ export class ParticleWordmarkEngine {
     }
 
     private paintParticle(context: CanvasRenderingContext2D, shade: number, x: number, y: number, width: number, height: number): void {
-        if (this.shape === 'circle') {
-            const radius = width / 2
-            const centerX = x + radius
-            const centerY = y + height / 2
-            if (this.framePaths) {
-                const path = this.framePaths[shade] ?? this.framePaths[0]
-                // An arc appended to an existing subpath draws a connecting
-                // line from the previous point: start a fresh subpath at the
-                // arc's origin angle so each circle stays separate.
-                path.moveTo(centerX + radius, centerY)
-                path.arc(centerX, centerY, radius, 0, Math.PI * 2)
-            } else {
-                context.beginPath()
-                context.arc(centerX, centerY, radius, 0, Math.PI * 2)
-                context.fill()
-            }
-            return
-        }
         if (this.framePaths) (this.framePaths[shade] ?? this.framePaths[0]).rect(x, y, width, height)
         else context.fillRect(x, y, width, height)
     }

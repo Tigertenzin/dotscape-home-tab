@@ -1,4 +1,5 @@
 import { NARROW_PANE } from '../settings'
+import { PITCH, dotFor, latticeFor } from './lattice'
 import { SCENES, nextScene, pickScene, seasonOf, type PickRules } from './scenes'
 import { Stage, clamp, type Box, type Pointer, type SceneTick, type StageSize } from './stage'
 
@@ -8,9 +9,6 @@ export type ArtStyle = 'ascii' | 'dots'
 const INTERACTIVE = 'button, input, a, [role="button"], .home-tab-file-item, .home-tab-suggestion-container, .home-tab-search-overlay'
 /** What the art must stay clear of when it sits behind the page. */
 const CONTENT = '.home-tab-vault-stats, .home-tab-searchbar, .home-tab-periodic-notes-container, .home-tab-recent-files-container, .home-tab-bookmarked-files-container'
-/** Same lattice as the title: Harbor's default spacing (1.3) at its desktop scale (2). */
-const PITCH = 2.6
-const DOT = 0.68
 const PUSH = 46
 /** The scene shown most recently in any tab, so a new tab brings a change. */
 let lastScene = ''
@@ -171,12 +169,9 @@ export class DotEngine {
             content: box && { left: box.left, right: box.right },
             cellW: dots ? PITCH : 7, cellH: dots ? PITCH : 11,
         }
-        this.ratio = Math.min(3, this.win.devicePixelRatio || 1)
-        if (dots) {
-            // Whole device pixels keep every dot identical and crisp.
-            const step = Math.max(2, Math.round(PITCH * this.ratio))
-            size.cellW = size.cellH = step / this.ratio
-        }
+        const lattice = latticeFor(this.win)
+        this.ratio = lattice.ratio
+        if (dots) size.cellW = size.cellH = lattice.step / lattice.ratio
         const round = (v: number): number => Math.round(v / 4)
         const key = [this.sceneId, this.style, this.dark, this.ratio, width, height, below, round(size.sky), round(size.ground), round(box?.left ?? 0), round(box?.right ?? 0)].join()
         if (key !== this.key || !this.stage) {
@@ -206,7 +201,7 @@ export class DotEngine {
     private makeLattice(step: number): CanvasPattern | null {
         const tile = this.canvas.ownerDocument.createElement('canvas')
         tile.width = tile.height = step
-        const dot = Math.max(1, Math.round(step * DOT))
+        const dot = dotFor(step)
         const ctx = tile.getContext('2d')
         ctx?.fillRect(0, 0, dot, dot)
         return this.ctx.createPattern(tile, 'repeat')
@@ -259,7 +254,7 @@ export class DotEngine {
         const reach = Math.round(PUSH * this.ratio / step)
         const px = this.pointer.x * this.ratio, py = this.pointer.y * this.ratio
         const cc = Math.floor(px / step), cr = Math.floor(py / step)
-        const dot = Math.max(1, Math.round(step * DOT))
+        const dot = dotFor(step)
         const near: [number, number, number][] = []
         for (let r = Math.max(0, cr - reach); r <= Math.min(stage.rows - 1, cr + reach); r++) for (let c = Math.max(0, cc - reach); c <= Math.min(stage.cols - 1, cc + reach); c++) {
             const colour = stage.pixels[r * stage.cols + c]

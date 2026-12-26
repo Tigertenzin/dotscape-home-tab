@@ -51,7 +51,6 @@ const en: BaseMessage = {
 		logoLayout: 'Logo layout',
 		titleMargin: 'Title margin',
 		particleColor: 'Color',
-		particle: 'Particle',
 		particleEffects: 'Effects',
 		particleCanvas: 'Canvas',
 		particleInteraction: 'Interaction',
@@ -430,9 +429,11 @@ const en: BaseMessage = {
 		},
 		particleEffectColorMode: {
 			name: 'Color',
-			desc: 'Particle coloring: keep the original logo and title colors, use a single color, or blend two colors in a gradient',
+			desc: 'Particle coloring: follow the accent color (made easier to see if it is close to the background), keep the original logo and title colors, or choose your own',
 			options: {
 				original: 'Original',
+				accent: 'Accent color',
+				accentGradient: 'Accent gradient',
 				monochrome: 'Monochrome',
 				gradient: 'Gradient',
 			},
@@ -493,26 +494,6 @@ const en: BaseMessage = {
 		particleEffectScaleMobile: {
 			name: 'Canvas scale (mobile)',
 			desc: 'Canvas scale used on phones and tablets; set independently from the desktop value',
-		},
-		particleEffectSpacing: {
-			name: 'Particle spacing',
-			desc: 'Distance between lattice sample points (lower = denser)',
-		},
-		particleEffectDotSize: {
-			name: 'Particle size',
-			desc: 'Particle radius; adaptive sizing can reduce it near edges and at close spacing',
-		},
-		particleEffectAdaptiveSize: {
-			name: 'Adaptive particle size',
-			desc: 'Keep gaps between particles and shrink them near edges, down to 0.2. Turn off to use one size for all particles.',
-		},
-		particleEffectShape: {
-			name: 'Particle shape',
-			desc: 'Outline of each particle; circles render small particles round at any size. Squares rasterize slightly faster.',
-			options: {
-				square: 'Square',
-				circle: 'Circle',
-			},
 		},
 		particleEffectDisturbRadius: {
 			name: 'Disturbance radius',

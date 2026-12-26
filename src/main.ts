@@ -91,6 +91,8 @@ export default class HomeTab extends Plugin {
 
 		// Replace new tabs with home tab view
 		this.registerEvent(this.app.workspace.on('layout-change', () => this.onLayoutChange()))
+		// The accent color can change without the theme changing
+		this.registerEvent(this.app.workspace.on('css-change', () => pluginSettingsStore.update((s) => s)))
 		// Refocus search bar on leaf change
 		this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf: WorkspaceLeaf) => {if(leaf.view instanceof HomeTabView){leaf.view.searchBar.focusSearchbar()}}))
 

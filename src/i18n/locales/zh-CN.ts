@@ -51,7 +51,6 @@ const zhCN: BaseMessage = {
 		logoLayout: 'Logo 布局',
 		titleMargin: '标题边距',
 		particleColor: '颜色',
-		particle: '粒子',
 		particleEffects: '效果',
 		particleCanvas: '画布',
 		particleInteraction: '交互',
@@ -430,9 +429,11 @@ const zhCN: BaseMessage = {
 		},
 		particleEffectColorMode: {
 			name: '颜色',
-			desc: '粒子配色：保留 Logo 与标题的原色、使用单一颜色，或在两种颜色间渐变',
+			desc: '粒子配色：跟随强调色（与背景过近时会自动调整）、保留 Logo 与标题的原色、使用单一颜色，或在两种颜色间渐变',
 			options: {
 				original: '原色',
+				accent: '强调色',
+				accentGradient: '强调色渐变',
 				monochrome: '单色',
 				gradient: '渐变色',
 			},
@@ -493,26 +494,6 @@ const zhCN: BaseMessage = {
 		particleEffectScaleMobile: {
 			name: '画布倍率（移动端）',
 			desc: '手机与平板上使用的画布倍率，与桌面端分别设置',
-		},
-		particleEffectSpacing: {
-			name: '粒子间距',
-			desc: '采样点阵的间距，越小越密集',
-		},
-		particleEffectDotSize: {
-			name: '粒子大小',
-			desc: '粒子半径；开启自适应时会根据间距和字形边缘自动缩小',
-		},
-		particleEffectAdaptiveSize: {
-			name: '自适应粒子大小',
-			desc: '保留颗粒间隙，在字形边缘缩小粒子，最小为 0.2。关闭后所有粒子使用统一大小。',
-		},
-		particleEffectShape: {
-			name: '粒子形状',
-			desc: '每个粒子的轮廓；圆形在大粒子下也保持圆润，方形的光栅化速度略快。',
-			options: {
-				square: '方形',
-				circle: '圆形',
-			},
 		},
 		particleEffectDisturbRadius: {
 			name: '扰动范围',

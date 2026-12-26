@@ -2,7 +2,7 @@
     import { onDestroy, onMount } from 'svelte'
     import { pluginSettingsStore } from '../store'
     import { ParticleWordmarkEngine, normalizeParticleCanvasPadding } from '../utils/particleEngine'
-    import { DEFAULT_SETTINGS, effectiveParticleEffectColors, effectiveParticleEffectScale, isDarkTheme, type HomeTabSettings } from '../settings'
+    import { DEFAULT_SETTINGS, accentColor, effectiveParticleEffectColors, effectiveParticleEffectScale, hasShadedLogo, isAccentMode, isDarkTheme, isGradientMode, type HomeTabSettings } from '../settings'
 
     // Deliberately prop-free: everything is read from the settings store, so
     // parent re-renders can never invalidate this component and trigger
@@ -78,10 +78,11 @@
         const attempt = ++buildAttempt
         clearBuildRetry()
         reserveLayout()
-        const colors = effectiveParticleEffectColors(settings)
+        const colors = effectiveParticleEffectColors(settings, rootEl)
+        const mode = settings.particleEffectColorMode ?? 'original'
         const next = new ParticleWordmarkEngine(rootEl, {
-            colorMode: settings.particleEffectColorMode ?? 'original',
-            preserveShading: settings.particleEffectPreserveShading ?? true,
+            colorMode: mode === 'original' ? 'original' : isGradientMode(mode) ? 'gradient' : 'monochrome',
+            preserveShading: (settings.particleEffectPreserveShading ?? true) && (!isAccentMode(mode) || hasShadedLogo(settings)),
             color: colors.color,
             color2: colors.color2,
             gradientAnimation: settings.particleEffectGradientAnimation ?? 'static',
@@ -93,10 +94,6 @@
             glow: settings.particleEffectGlowEnabled ? (settings.particleEffectGlow ?? 40) / 100 : 0,
             motionFrequency: settings.particleEffectMotionFrequency ?? 1,
             zoom: effectiveParticleEffectScale(settings),
-            spacing: settings.particleEffectSpacing,
-            dotSize: settings.particleEffectDotSize,
-            adaptiveSize: settings.particleEffectAdaptiveSize ?? true,
-            shape: settings.particleEffectShape ?? 'square',
             canvasPaddingTop: settings.particleEffectCanvasPaddingTop ?? 40,
             canvasPaddingBottom: settings.particleEffectCanvasPaddingBottom ?? 0,
             onLayoutChange: reserveLayout,
@@ -203,10 +200,7 @@
             s.particleEffectGlow,
             s.particleEffectScale,
             s.particleEffectScaleMobile,
-            s.particleEffectSpacing,
-            s.particleEffectDotSize,
-            s.particleEffectAdaptiveSize,
-            s.particleEffectShape,
+            isAccentMode(s.particleEffectColorMode) || s.iconColorType === 'accentColor' || s.fontColorType === 'accentColor' ? accentColor(rootEl) : '',
             s.particleEffectCanvasPaddingTop,
             s.particleEffectCanvasPaddingBottom,
             s.particleEffectDisturbRadius,
@@ -253,7 +247,7 @@
     function applyGlowStyle(s: HomeTabSettings | undefined): void {
         if (!rootEl || !s) return
         const pick = (value: string, fallback: string): string => (value && value.trim() !== '' ? value : fallback)
-        if (s.particleEffectColorMode !== 'original') {
+        if (s.particleEffectColorMode === 'monochrome' || s.particleEffectColorMode === 'gradient') {
             rootEl.style.setProperty('--htgc-light', pick(s.particleEffectColor, DEFAULT_SETTINGS.particleEffectColor))
             rootEl.style.setProperty('--htgc-dark', pick(s.particleEffectColorDark, s.particleEffectColor))
         } else {
