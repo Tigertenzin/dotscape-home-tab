@@ -1,5 +1,5 @@
 /** Small still pictures of the scenes, for the settings. */
-import { SCENES } from './scenes'
+import { SCENES, seasonOf } from './scenes'
 import { Stage } from './stage'
 
 const CELL = 2.6
@@ -11,7 +11,7 @@ const ROWS = 96
 function paintStill(canvas: HTMLCanvasElement, id: string): void {
     const width = COLS * CELL, height = ROWS * CELL
     const stage = new Stage({ width, height, below: 0, sky: height * 0.5, ground: height * 0.8, content: null, cellW: CELL, cellH: CELL })
-    const tick = SCENES[id].make(stage, !canvas.ownerDocument.body.classList.contains('theme-light'))
+    const tick = SCENES[id].make(stage, !canvas.ownerDocument.body.classList.contains('theme-light'), seasonOf(new Date()))
     const pointer = { x: -999, y: -999, on: false, taps: [] }
     for (let i = 1; i <= 90; i++) {
         stage.begin()

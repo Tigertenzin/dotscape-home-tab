@@ -1,6 +1,6 @@
 {
   "name": "dotscape",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A new tab page with interactive dot art scenes around a logo, search bar, recent files and bookmarks.",
   "main": "main.js",
   "scripts": {

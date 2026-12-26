@@ -2,7 +2,8 @@
 import { clamp, fade, hash, noise, ramp, rnd, smooth, type SceneTick, type Stage } from '../stage'
 
 /** What a scene needs to be drawn. When it appears is decided in ../scenes.ts. */
-export interface Scene { name: string; make: (g: Stage, dark: boolean) => SceneTick }
+export type Season = 'winter' | 'spring' | 'summer' | 'autumn'
+export interface Scene { name: string; make: (g: Stage, dark: boolean, season?: Season) => SceneTick }
 
 export const TAU = Math.PI * 2
 /** [dark theme, light theme] */

@@ -520,7 +520,7 @@ export class HomeTabSettingTab extends PluginSettingTab {
                             heading: group,
                             items: Object.keys(SCENES).filter((key) => sceneGroup(key) === group).map((key) => ({
                                 name: SCENES[key].name,
-                                desc: `${SCENES[key].surprise ? 'Dramatic. ' : ''}${sentence(SCENES[key].times)}`,
+                                desc: `${SCENES[key].surprise ? 'Dramatic. ' : ''}${SCENES[key].seasonal ? 'Changes with the seasons. ' : ''}${sentence(SCENES[key].times)}`,
                                 render: (setting: Setting) => {
                                     addScenePreview(setting.settingEl, key)
                                     setting.addToggle((toggle) => toggle.setValue(!s.hiddenScenes.includes(key)).onChange((on) => {

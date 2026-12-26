@@ -1,3 +1,4 @@
+import { SCENES } from './art/scenes'
 import {
 	Plugin,
 	WorkspaceLeaf,
@@ -173,6 +174,8 @@ export default class HomeTab extends Plugin {
 		normalizeParticleCanvasSettings(this.settings, saved)
 		this.migrateLegacySettings()
 		normalizeVaultStatsSettings(this.settings)
+		// A scene that has since been removed goes back to the default
+		if (!SCENES[this.settings.scene] && !['auto', 'season', 'time', 'random'].includes(this.settings.scene)) this.settings.scene = 'auto'
 		this.settings.contentSectionOrder = normalizeContentSectionOrder(this.settings.contentSectionOrder)
 	}
 

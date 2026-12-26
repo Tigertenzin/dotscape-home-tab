@@ -155,6 +155,13 @@ export class Stage {
         draw()
     }
 
+    /** Adds to the still scenery. */
+    stillMore(draw: () => void): void {
+        this.colours = this.stillPixels
+        this.chars = this.stillGlyphs
+        draw()
+    }
+
     cell(c: number, r: number, colour: number, glyph: string): void {
         if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) return
         const i = r * this.cols + c

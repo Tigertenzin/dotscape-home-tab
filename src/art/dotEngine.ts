@@ -1,5 +1,5 @@
 import { NARROW_PANE } from '../settings'
-import { SCENES, pickScene, type PickRules } from './scenes'
+import { SCENES, pickScene, seasonOf, type PickRules } from './scenes'
 import { Stage, clamp, type Box, type Pointer, type SceneTick, type StageSize } from './stage'
 
 export type ArtPosition = 'banner' | 'behind'
@@ -191,7 +191,7 @@ export class DotEngine {
             this.small.height = this.stage.rows
             this.image = new ImageData(new Uint8ClampedArray(this.stage.pixels.buffer as ArrayBuffer), this.stage.cols, this.stage.rows)
             this.lattice = dots ? this.makeLattice(Math.round(size.cellW * this.ratio)) : null
-            this.tick = SCENES[this.sceneId].make(this.stage, this.dark)
+            this.tick = SCENES[this.sceneId].make(this.stage, this.dark, seasonOf(new Date()))
             this.time = 0
         }
         const clear: Box[] = []

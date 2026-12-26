@@ -4,10 +4,10 @@ import { aurora, cabin, frozenLake, snowstorm, snowyCity } from './scenes/winter
 import { lanterns, pond, tulips } from './scenes/spring'
 import { desert, fireworks, lighthouse, reef, sunflowers, thunder } from './scenes/summer'
 import { campfire, pumpkins, skyline, valley, wheat } from './scenes/autumn'
-import { bridge, isles, ride, rooftop, ruins, train } from './scenes/adventure'
-import type { Scene } from './scenes/shared'
+import { bridge, isles, rooftop, ruins } from './scenes/adventure'
+import type { Scene, Season } from './scenes/shared'
 
-export type Season = 'winter' | 'spring' | 'summer' | 'autumn'
+export type { Season } from './scenes/shared'
 export type DayPart = 'morning' | 'day' | 'evening' | 'night'
 /** How often dramatic scenes turn up. */
 export type Surprises = 'never' | 'rare' | 'sometimes' | 'often'
@@ -20,11 +20,14 @@ interface Entry extends Scene {
     surprise?: boolean
     /** Settings heading, when it isn't the season. */
     group?: string
+    /** Drawn differently in each season. */
+    seasonal?: boolean
 }
 
 const ALL: Season[] = ['winter', 'spring', 'summer', 'autumn']
 const add = (scene: Scene, seasons: Season[], times: DayPart[], surprise = false): Entry => ({ ...scene, seasons, times, surprise })
-const game = (scene: Scene, seasons: Season[], times: DayPart[]): Entry => ({ ...add(scene, seasons, times), group: 'Game-inspired' })
+/** These change with the seasons, so they belong all year. */
+const game = (scene: Scene, times: DayPart[]): Entry => ({ ...add(scene, ALL, times), group: 'Game-inspired', seasonal: true })
 
 export const SCENES: Record<string, Entry> = {
     frozenLake: add(frozenLake, ['winter'], ['morning']),
@@ -58,12 +61,10 @@ export const SCENES: Record<string, Entry> = {
     stars: add(night, ALL, ['night']),
     skyline: add(skyline, ALL, ['night']),
 
-    ride: game(ride, ['spring', 'summer'], ['morning', 'day']),
-    bridge: game(bridge, ALL, ['evening']),
-    train: game(train, ALL, ['night']),
-    rooftop: game(rooftop, ['spring', 'autumn'], ['evening']),
-    ruins: game(ruins, ['spring', 'summer'], ['morning']),
-    isles: game(isles, ALL, ['day']),
+    bridge: game(bridge, ['evening']),
+    rooftop: game(rooftop, ['evening']),
+    ruins: game(ruins, ['morning']),
+    isles: game(isles, ['day']),
 }
 
 export const SEASON_NAMES: Record<Season, string> = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' }
