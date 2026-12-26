@@ -354,6 +354,13 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.dotscape-view-content
     line-height: 1.25;
     -webkit-line-clamp: 2;
 }
+/* With icons beside the names (compact mode), columns need room for a whole name */
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper).grid:has(> * .compact, > .compact){
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+}
+.dotscape-view-content.dotscape-snug .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item.compact .home-tab-file-item-name{
+    padding-right: 0;
+}
 .dotscape-view-content.dotscape-snugger .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper).grid{
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
 }
@@ -370,6 +377,11 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.dotscape-view-content
 .dotscape-view-content.dotscape-snugger .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item .home-tab-file-item-preview-icon svg{
     width: 16px;
     height: 16px;
+}
+.dotscape-view-content.dotscape-snugger .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item .home-tab-file-item-emoji{
+    width: 16px;
+    font-size: 14px;
+    line-height: 16px;
 }
 .dotscape-view-content.dotscape-snugger .home-tab:not(.embedded) :is(.home-tab-bookmarked-files-list, .home-tab-recent-files-wrapper) .home-tab-file-item .home-tab-file-item-name{
     display: block;

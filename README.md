@@ -16,7 +16,7 @@ There are 30 scenes. Four of them, in the spirit of adventure and role-playing g
 - **Fits the pane.** In wide panes the scene sits behind the page. In narrow panes and on phones it sits above the search bar, with the logo and title hidden. Both are settings. When a phone or tablet is too short for both, the lists spread out and tighten up so the scene still shows.
 - **Choose how scenes appear.** By season and time, by one of the two, at random, or always the same one. Any scene can be switched off, and surprises can be more or less frequent. Click the scene name in the corner of a tab for the next scene that suits the season, or right-click it for the full list.
 - **Dots or ASCII** characters.
-- **Search, recent files and bookmarks** from Harbor Tab, with [Omnisearch](https://github.com/scambier/obsidian-omnisearch) as an option.
+- **Search, recent files and bookmarks** from Harbor Tab, with [Omnisearch](https://github.com/scambier/obsidian-omnisearch) as an option. Files show the icons you gave them in [Iconize](https://github.com/FlorianWoelki/obsidian-iconize).
 
 It needs Obsidian 1.13 or later, and works on desktop and mobile.
 

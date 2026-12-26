@@ -5,6 +5,7 @@
 	import type { HomeTabSettings } from 'src/settings';
 	import { createEventDispatcher, onMount } from 'svelte';
     import { getFileDisplayName } from 'src/utils/fileDisplayName';
+    import { iconizeIcon, onIconizeChange, type FileIcon } from 'src/utils/iconize';
 
     export let app: App
     // file is optional for virtual entries (periodic notes that do not exist yet)
@@ -32,6 +33,30 @@
     }
     $: filename = displayName ?? fileLabel(file, pluginSettings.displayNameProperties ?? 'title', metadataRevision)
     $: fileType = file ? getFileTypeFromExtension(file.extension) : 'markdown'
+
+    // The icon set for this file with Iconize, unless one was picked here
+    let iconRevision = 0
+    const ownIcon = (currentFile: TFile | undefined, wanted: boolean, _revision: number): FileIcon | null => currentFile && wanted ? iconizeIcon(app, currentFile.path) : null
+    $: fileIcon = ownIcon(file, showIcon && !customIcon, iconRevision)
+
+    function drawIcon(el: HTMLElement, icon: FileIcon): { update: (next: FileIcon) => void } {
+        const draw = (next: FileIcon): void => {
+            el.empty()
+            el.style.color = next.color ?? ''
+            if (next.emoji) el.createSpan({ cls: 'home-tab-file-item-emoji', text: next.emoji })
+            if (!next.svg) return
+            const svg = el.ownerDocument.importNode(next.svg, true)
+            svg.setAttribute('width', '24')
+            svg.setAttribute('height', '24')
+            // Line icons get the same weight as elsewhere in Obsidian
+            if (svg.getAttribute('stroke') === 'currentColor') svg.setAttribute('stroke-width', '1.75')
+            el.append(svg)
+        }
+        draw(icon)
+        return { update: draw }
+    }
+
+    onMount(() => showIcon ? onIconizeChange(app, () => { iconRevision++ }) : undefined)
 
     onMount(() => {
         const ref = app.metadataCache.on('changed', (changedFile) => {
@@ -87,6 +112,8 @@
                         class="lucide-icon lucide lucide-{customIcon}">
                             {@html getIcon(customIcon)?.innerHTML}
             </svg>
+        {:else if fileIcon}
+            <span class="home-tab-file-item-own-icon" use:drawIcon={fileIcon}></span>
         {:else}
             {#if fileType === 'markdown'}
                 <FileText strokeWidth={1}/>
@@ -147,6 +174,23 @@
         align-items: center;
         justify-content: center;
         padding: var(--size-2-3);
+    }
+
+    .home-tab-file-item-own-icon{
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .home-tab-file-item-own-icon :global(.home-tab-file-item-emoji){
+        width: 24px;
+        font-size: 20px;
+        line-height: 24px;
+        text-align: center;
+    }
+    .compact .home-tab-file-item-own-icon :global(.home-tab-file-item-emoji){
+        width: 16px;
+        font-size: 14px;
+        line-height: 16px;
     }
 
     .home-tab-file-item-name{
@@ -259,6 +303,11 @@
         .home-tab-file-item-preview-icon :global(svg){
             width: 16px;
             height: 16px;
+        }
+        .home-tab-file-item-own-icon :global(.home-tab-file-item-emoji){
+            width: 16px;
+            font-size: 14px;
+            line-height: 16px;
         }
         .home-tab-file-item-name{
             flex: 1;
