@@ -117,6 +117,7 @@ export interface HomeTabSettings extends ObjectKeys{
     showPeriodicNotes: boolean // 新增：是否在主页显示周期笔记
     periodicNotesMode: 'auto' | 'custom' // 新增：周期笔记来源，自动读取插件配置或自定义规则
     periodicNotesDecorationMode: 'none' | 'braces' | 'angleBrackets' | 'custom'
+    periodicNotesSeparators: boolean
     periodicNotesDecorationLeft: string
     periodicNotesDecorationRight: string
     periodicNotesShowDaily: boolean // 新增：显示日记
@@ -259,6 +260,7 @@ export const DEFAULT_SETTINGS: HomeTabSettings = {
     showPeriodicNotes: false, // 新增：默认关闭周期笔记
     periodicNotesMode: 'auto', // 新增：默认跟随插件配置
     periodicNotesDecorationMode: 'braces',
+    periodicNotesSeparators: true,
     periodicNotesDecorationLeft: '{',
     periodicNotesDecorationRight: '}',
     periodicNotesShowDaily: true, // 新增：默认只显示日记（单个就日记）
@@ -808,6 +810,12 @@ export class HomeTabSettingTab extends PluginSettingTab {
                                 name: t.setting.showPeriodicNotes.name,
                                 desc: t.setting.showPeriodicNotes.desc,
                                 control: { type: 'toggle', key: 'showPeriodicNotes' },
+                            },
+                            {
+                                name: 'Lines between periodic notes',
+                                desc: 'Show a thin vertical line between each link.',
+                                visible: () => s.showPeriodicNotes,
+                                control: { type: 'toggle', key: 'periodicNotesSeparators' },
                             },
                             this.dropdownWithReset('periodicNotesDecorationMode', t.setting.periodicNotesDecoration.name, t.setting.periodicNotesDecoration.desc, t.setting.periodicNotesDecoration.options, {
                                 visible: () => s.showPeriodicNotes,

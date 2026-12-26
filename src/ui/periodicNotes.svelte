@@ -165,12 +165,28 @@
                 .onClick(() => openAndShowEntry(entry, 'window')))
             .showAtMouseEvent(event)
     }
+    // When the links wrap, the first of each row has no line before it
+    function markRows(el: HTMLElement, _entries: unknown): { update: () => void, destroy: () => void } {
+        const mark = (): void => {
+            let above = Number.NEGATIVE_INFINITY
+            Array.from(el.children).forEach((child) => {
+                const top = child.getBoundingClientRect().top
+                child.toggleClass('row-start', Math.abs(top - above) > 8)
+                above = top
+            })
+        }
+        const observer = new ResizeObserver(mark)
+        observer.observe(el)
+        return { update: () => { window.requestAnimationFrame(mark) }, destroy: () => observer.disconnect() }
+    }
 </script>
 
 {#if entries.length > 0}
     <div class="home-tab-periodic-notes-container">
         <span class="home-tab-periodic-notes-decoration" aria-hidden="true">{decorationLeft}</span>
         <div class="home-tab-periodic-notes-wrapper"
+            class:separated={pluginSettings.periodicNotesSeparators}
+            use:markRows={entries}
             bind:this={listWrapperEl}
             tabindex="-1"
             on:keydown={handleListKeydown}
@@ -222,6 +238,24 @@
     }
     .home-tab-periodic-note-wrapper{
         display: contents;
+    }
+    .separated .home-tab-periodic-note-wrapper{
+        position: relative;
+        display: block;
+        padding-inline: 5px;
+    }
+    /* The line takes no room, so rows wrap the same with or without it */
+    .separated > :global(.home-tab-periodic-note-wrapper:not(.row-start)::before){
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 50%;
+        width: 1px;
+        height: 1.1em;
+        transform: translateY(-50%);
+        background-color: var(--text-faint);
+        opacity: 0.6;
+        pointer-events: none;
     }
 
     @media(max-width: 600px){

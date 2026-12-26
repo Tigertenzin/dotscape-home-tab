@@ -217,10 +217,15 @@
         opacity: 1;
     }
 
+    /* The badge sits after the name, with room of its own */
+    .home-tab-file-item.has-pending{
+        max-width: none;
+        padding-right: 22px;
+    }
     .home-tab-file-item-pending{
         position: absolute;
-        top: 4px;
-        left: 4px;
+        top: 2px;
+        right: 2px;
         display: flex;
         align-items: center;
         justify-content: center;
