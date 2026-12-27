@@ -48,7 +48,11 @@ class fuzzySearch<T>{
     }
 
     rawSearch(query: string, limit?: number): Fuse.FuseResult<T>[]{
-        const results = this.fuse.search(query, limit ? { limit } : undefined);
+        // A name typed in full always makes the list, however many others match just as well
+        const wanted = query.trim().toLowerCase()
+        const found = this.fuse.search(query)
+        const exact = found.filter((result) => result.matches?.some((match) => match.key !== 'headings' && match.value?.toLowerCase() === wanted))
+        const results = [...new Set([...exact, ...found])].slice(0, limit)
 
         // 智能排序：优先考虑完全匹配和高质量匹配
         results.sort((a, b): number => {

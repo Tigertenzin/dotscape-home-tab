@@ -1,7 +1,6 @@
-import { Component, type App, TFile, TAbstractFile } from "obsidian";
+import { Component, debounce, type App, TFile, TAbstractFile } from "obsidian";
 import { get } from "svelte/store";
 import type HomeTab from "./main";
-import type { HomeTabSettings } from "./settings";
 import { recentFiles } from "./store";
 
 export interface recentFile{
@@ -17,20 +16,20 @@ export interface recentFileStore{
 export class RecentFileManager extends Component{
     private app: App
     private plugin: HomeTab
-    private pluginSettings: HomeTabSettings
     // Guards against persisting the in-memory list before the stored list has been loaded on
     // startup, which would overwrite the persisted recent files with an empty/partial list
     private storedFilesLoaded = false
+    // The list lives in the same file as the settings, so opening several notes in a row saves it once
+    private readonly storeSoon = debounce(() => { void this.storeRecentFiles() }, 2000)
 
     constructor(app: App, plugin: HomeTab){
         super()
         this.app = app
         this.plugin = plugin
-        this.pluginSettings = plugin.settings
     }
     
     onload(): void {
-        this.registerEvent(this.app.workspace.on('file-open', async (file) => {this.updateRecentFiles(file); await this.storeRecentFiles()})) // Save file to recent files list on opening
+        this.registerEvent(this.app.workspace.on('file-open', (file) => {if(file){this.updateRecentFiles(file); this.storeSoon()}})) // Save file to recent files list on opening
         this.registerEvent(this.app.vault.on('delete', (file) => {
             if (file instanceof TFile) {
                 this.removeRecentFile(file)
@@ -41,39 +40,35 @@ export class RecentFileManager extends Component{
         this.loadStoredRecentFiles()
     }
 
-    private updateRecentFiles(openedFile: TFile | null): void{
-        if(openedFile){
-            recentFiles.update((filesArray) => {
-                // If file is already in the recent files list update only the timestamp
-                if(filesArray.some((item) => item.file === openedFile)){
-                    const itemIndex = filesArray.findIndex((item) => item.file === openedFile)
-                    filesArray[itemIndex].timestamp = Date.now()
+    private updateRecentFiles(openedFile: TFile): void{
+        recentFiles.update((filesArray) => {
+            // If file is already in the recent files list update only the timestamp
+            if(filesArray.some((item) => item.file === openedFile)){
+                const itemIndex = filesArray.findIndex((item) => item.file === openedFile)
+                filesArray[itemIndex].timestamp = Date.now()
+            }
+            // If the recent files list is full replace the last (oldest) item
+            else if(filesArray.length >= this.plugin.settings.maxRecentFiles){
+                filesArray[filesArray.length - 1] = {
+                    file: openedFile,
+                    timestamp: Date.now()
                 }
-                // If the recent files list is full replace the last (oldest) item
-                else if(filesArray.length >= this.pluginSettings.maxRecentFiles){
-                    filesArray[filesArray.length - 1] = {
-                        file: openedFile,
-                        timestamp: Date.now()
-                    }
-                }
-                // If there is space and the file is not already in the recent files list add it
-                else{
-                    filesArray.push({
-                        file: openedFile,
-                        timestamp: Date.now(),
-                    })
-                }
-                // Sort files by descending (new to old) opening time
-                return filesArray.sort((a,b) => b.timestamp - a.timestamp)
-            })
-        }
+            }
+            // If there is space and the file is not already in the recent files list add it
+            else{
+                filesArray.push({
+                    file: openedFile,
+                    timestamp: Date.now(),
+                })
+            }
+            // Sort files by descending (new to old) opening time
+            return filesArray.sort((a,b) => b.timestamp - a.timestamp)
+        })
     }
     
     removeRecentFile(file: TFile): void{
-        recentFiles.update((filesArray) => {
-            filesArray.splice(filesArray.findIndex((recentFile) => recentFile.file == file), 1)
-            return filesArray
-        })
+        if(!get(recentFiles).some((recentFile) => recentFile.file === file)) return
+        recentFiles.update((filesArray) => filesArray.filter((recentFile) => recentFile.file !== file))
 
         void this.storeRecentFiles()
     }
@@ -97,6 +92,7 @@ export class RecentFileManager extends Component{
     private onFileRename(): void{
         // Trigger refresh of svelte component, not sure if it's the best approach
         recentFiles.update((filesArray) => filesArray)
+        this.storeSoon() // the stored paths have changed
     }
 
     private async storeRecentFiles(): Promise<void>{
@@ -107,12 +103,19 @@ export class RecentFileManager extends Component{
                 filepath: item.file.path, // Store only the path instead of the entire TFile instance
                 timestamp: item.timestamp
             }))
+            if(JSON.stringify(storeObj) === JSON.stringify(this.plugin.settings.recentFilesStore)) return
             this.plugin.settings.recentFilesStore = storeObj
             await this.plugin.saveData(this.plugin.settings)
         }
     }
 
-    private loadStoredRecentFiles(): void{
+    onunload(): void {
+        this.storeSoon.cancel()
+        void this.storeRecentFiles()
+    }
+
+    /** Reads the list again, after another device has changed it. */
+    loadStoredRecentFiles(): void{
         if(this.plugin.settings.storeRecentFile){
             let filesToLoad: recentFile[] = []
             this.app.workspace.onLayoutReady(() => { 

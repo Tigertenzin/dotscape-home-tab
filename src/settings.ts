@@ -13,6 +13,7 @@ import type { recentFileStore } from './recentFiles'
 import type { bookmarkedFileStore } from './bookmarkedFiles'
 import type { PeriodicNoteCustomEntry, PeriodicNoteLabelMode } from './periodicNotes'
 import { formatPeriodicLabel, getAutoPeriodConfigs, hasAutoPeriodSource, PERIOD_TYPES } from './periodicNotes'
+import { currentMoment, type WeekStart } from './weekStart'
 import { checkFont } from './utils/fontValidator'
 import { t as getLocale } from './i18n'
 import type { SettingEntry } from './i18n/types'
@@ -112,6 +113,7 @@ export interface HomeTabSettings extends ObjectKeys{
     storeRecentFile: boolean
     showPeriodicNotes: boolean // 新增：是否在主页显示周期笔记
     periodicNotesMode: 'auto' | 'custom' // 新增：周期笔记来源，自动读取插件配置或自定义规则
+    periodicNotesWeekStart: WeekStart
     periodicNotesDecorationMode: 'none' | 'braces' | 'angleBrackets' | 'custom'
     periodicNotesSeparators: boolean
     periodicNotesDecorationLeft: string
@@ -251,6 +253,7 @@ export const DEFAULT_SETTINGS: HomeTabSettings = {
     storeRecentFile: true,
     showPeriodicNotes: false, // 新增：默认关闭周期笔记
     periodicNotesMode: 'auto', // 新增：默认跟随插件配置
+    periodicNotesWeekStart: 'auto',
     periodicNotesDecorationMode: 'braces',
     periodicNotesSeparators: true,
     periodicNotesDecorationLeft: '{',
@@ -880,6 +883,13 @@ export class HomeTabSettingTab extends PluginSettingTab {
                                 visible: () => s.showPeriodicNotes,
                                 refreshDomAfterChange: true, // toggle the auto/custom sections in place
                             }),
+                            this.dropdownWithReset('periodicNotesWeekStart', 'Week starts on', 'Decides which weekly note is this week\'s. Weeks from Monday are numbered as in ISO 8601.', {
+                                auto: 'Same as the Calendar plugin',
+                                monday: 'Monday',
+                                sunday: 'Sunday',
+                                saturday: 'Saturday',
+                                locale: 'Obsidian\'s language default',
+                            }, { visible: () => s.showPeriodicNotes }),
                             {
                                 // Info-only row shown when no source plugin provides periodic notes
                                 name: t.setting.periodicNotesUnavailable.name,
@@ -1555,7 +1565,7 @@ export class HomeTabSettingTab extends PluginSettingTab {
                         // Live preview: render the {{token}} placeholders as they type
                         const updatePreview = (): void => {
                             const value = (s[customKey] as string ?? '').trim()
-                            const preview = value ? `${t.setting.periodicNotesLabelPreview}: ${formatPeriodicLabel(value)}` : undefined
+                            const preview = value ? `${t.setting.periodicNotesLabelPreview}: ${formatPeriodicLabel(value, currentMoment(this.app, this.plugin.settings.periodicNotesWeekStart))}` : undefined
                             setDescriptionWithPreview(setting, t.setting.periodicNotesLabelCustom.desc ?? '', preview)
                         }
                         updatePreview()
@@ -1585,7 +1595,7 @@ export class HomeTabSettingTab extends PluginSettingTab {
         // Live preview of the {{token}} placeholders in the display label
         const updateLabelPreview = (): void => {
             const value = entry.label.trim()
-            const preview = value ? `${t.setting.periodicNotesLabelPreview}: ${formatPeriodicLabel(value)}` : undefined
+            const preview = value ? `${t.setting.periodicNotesLabelPreview}: ${formatPeriodicLabel(value, currentMoment(this.app, this.plugin.settings.periodicNotesWeekStart))}` : undefined
             setDescriptionWithPreview(setting, t.setting.periodicNotesCustomEntries.desc ?? '', preview)
         }
         updateLabelPreview()

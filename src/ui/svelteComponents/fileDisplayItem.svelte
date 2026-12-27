@@ -1,6 +1,6 @@
 <script lang="ts">
     import { File, FilePieChart, FileText, FileAudio, FileImage, FileVideo, LayoutDashboard, Table, Database, X as DeleteIcon, MoreHorizontal, Plus} from 'lucide-svelte'
-    import { type TFile, type IconName, Keymap, type PaneType, App, Menu, getIcon } from 'obsidian';
+    import { type TFile, type IconName, Keymap, type PaneType, App, Menu, Platform, getIcon } from 'obsidian';
     import { getFileTypeFromExtension } from 'src/utils/getFileTypeUtils';
 	import type { HomeTabSettings } from 'src/settings';
 	import { createEventDispatcher, onMount } from 'svelte';
@@ -40,7 +40,10 @@
     $: fileIcon = ownIcon(file, showIcon && !customIcon, iconRevision)
 
     function drawIcon(el: HTMLElement, icon: FileIcon): { update: (next: FileIcon) => void } {
+        let shown: FileIcon | undefined
         const draw = (next: FileIcon): void => {
+            if (next === shown) return
+            shown = next
             el.empty()
             el.style.color = next.color ?? ''
             if (next.emoji) el.createSpan({ cls: 'home-tab-file-item-emoji', text: next.emoji })
@@ -76,7 +79,8 @@
 
     function handleMouseClick(e: MouseEvent, target: TFile | undefined): void{
         if ((e.target as HTMLElement).classList.contains('home-tab-file-item-remove_btn')) return
-        else if(e.button != 2){
+        // On a Mac, Ctrl-click is a right-click
+        else if(e.button != 2 && !(Platform.isMacOS && e.ctrlKey)){
             handleFileOpening(target, Keymap.isModEvent(e))
         }
     }

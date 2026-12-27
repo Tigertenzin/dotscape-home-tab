@@ -52,7 +52,7 @@ export class EmbeddedHomeTab extends MarkdownRenderChild{
     }
 
     onunload(): void {
-        this.plugin.activeEmbeddedHomeTabViews.splice(this.plugin.activeEmbeddedHomeTabViews.findIndex(item => item.view == this.view),1)
+        this.plugin.activeEmbeddedHomeTabViews = this.plugin.activeEmbeddedHomeTabViews.filter((item) => item !== this)
         this.pointerGlow?.destroy()
         this.pointerGlow = null
         this.searchBar.dispose()

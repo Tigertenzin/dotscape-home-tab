@@ -1,9 +1,9 @@
-import { normalizePath, Platform, TAbstractFile, TFile, View, type App } from 'obsidian'
+import { normalizePath, Platform, TFile, View, type App } from 'obsidian'
 import type Fuse from 'fuse.js'
-import { DEFAULT_FUSE_OPTIONS, FileFuzzySearch, type SearchFile } from './fuzzySearch'
+import type { FileFuzzySearch, SearchFile } from './fuzzySearch'
 import type HomeTab from '../main'
 import type HomeTabSearchBar from "src/homeTabSearchbar"
-import { generateSearchFile,  getParentFolderFromPath,  getSearchFiles, getUnresolvedMarkdownFiles } from 'src/utils/getFilesUtils'
+import { getParentFolderFromPath } from 'src/utils/getFilesUtils'
 import { TextInputSuggester } from './suggester'
 import { generateHotkeySuggestion } from 'src/utils/htmlUtils'
 import { isValidExtension, MEDIA_FILE_TYPES, type FileExtension, type FileType } from 'src/utils/getFileTypeUtils'
@@ -12,24 +12,13 @@ import HomeTabFileSuggestion from 'src/ui/svelteComponents/homeTabFileSuggestion
 import { MatchAnalyzer } from 'src/utils/matchAnalyzer'
 import { isFileInFolderPath, parseFolderSearchQuery } from 'src/utils/folderSearchQuery'
 
-declare module 'obsidian'{
-    interface MetadataCache{
-        onCleanCache: (callback: () => void) => void
-    }
-}
-
 export default class HomeTabFileSuggester extends TextInputSuggester<Fuse.FuseResult<SearchFile>>{
-    private files: SearchFile[]
-    private fuzzySearch: FileFuzzySearch
-
     private view: View
     private plugin: HomeTab
     private searchBar: HomeTabSearchBar
 
     private activeFilter: FileType | FileExtension | null = null
     private matchAnalyzer: MatchAnalyzer
-    private folderSearchIndex: FileFuzzySearch | undefined
-    private folderSearchIndexKey: string | undefined
 
     constructor(app: App, plugin: HomeTab, view: View, searchBar: HomeTabSearchBar) {
         super(app, get(searchBar.searchBarEl), get(searchBar.suggestionContainerEl), {
@@ -48,30 +37,6 @@ export default class HomeTabFileSuggester extends TextInputSuggester<Fuse.FuseRe
         this.searchBar = searchBar
         this.matchAnalyzer = new MatchAnalyzer(plugin.settings)
 
-        this.app.metadataCache.onCleanCache(() => {
-            if (this.plugin.settings.markdownOnly) {
-                // 获取所有文件
-                const allFiles = getSearchFiles(this.app, this.plugin.settings.unresolvedLinks);
-                
-                // 先过滤出 markdown 文件
-                let filteredFiles = this.filterSearchFileArray('markdown', allFiles);
-                
-                // 如果设置了额外的后缀名，添加这些文件
-                if (this.plugin.settings.additionalExtensions) {
-                    const additionalFiles = this.getAdditionalExtensionFiles(allFiles);
-                    filteredFiles = [...filteredFiles, ...additionalFiles];
-                }
-                
-                this.files = filteredFiles;
-            } else {
-                this.files = getSearchFiles(this.app, this.plugin.settings.unresolvedLinks);
-            }
-            
-            this.fuzzySearch = this.createFuzzySearch(this.files)
-            this.folderSearchIndex = undefined
-            this.folderSearchIndexKey = undefined
-        })
-
         // Open file in new tab
         this.scope.register(['Mod'], 'Enter', (e) => {
             e.preventDefault()
@@ -88,53 +53,28 @@ export default class HomeTabFileSuggester extends TextInputSuggester<Fuse.FuseRe
             e.preventDefault()
             await this.handleFileCreation(undefined, true)
         })
-
-        this.view.registerEvent(this.app.vault.on('create', (file: TAbstractFile) => { if(file instanceof TFile){this.updateSearchfilesList(file)}}))
-        this.view.registerEvent(this.app.vault.on('delete', (file: TAbstractFile) => { if(file instanceof TFile){this.updateSearchfilesList(file)}}))
-        this.view.registerEvent(this.app.vault.on('rename', (file: TAbstractFile, oldPath: string) => { if(file instanceof TFile){this.updateSearchfilesList(file, oldPath)}}))
-        this.view.registerEvent(this.app.metadataCache.on('resolved', () => this.updateUnresolvedFiles()))
     }
 
-    private createFuzzySearch(files: SearchFile[]): FileFuzzySearch {
-        return new FileFuzzySearch(files, {
-                ...DEFAULT_FUSE_OPTIONS,
-                ignoreLocation: true,
-                // 完全禁用字段标准化权重，让单一最佳匹配主导
-                fieldNormWeight: 0.5,  // 完全消除多字段匹配的累积效应
-                // 超极化权重：basename 绝对优先
-                keys: [
-                    {name: 'basename', weight: 10.0},  // 文件名绝对权重
-                    {name: 'aliases', weight: 8.0},    // 别名高权重
-                    ...(this.plugin.settings.searchTitle ? [{name: 'title', weight: 2.5}] : []),   // 标题中等权重
-                    ...(this.plugin.settings.searchHeadings ? [{name: 'headings', weight: 1.0}] : [])  // 标题内容极低权重
-                ]
-            })
+    /** The files searched with the current filter: all of them, or notes (and chosen extensions) only. */
+    private selectFiles(files: SearchFile[]): SearchFile[] {
+        const { markdownOnly } = this.plugin.settings
+        const filter = this.activeFilter ?? (markdownOnly ? 'markdown' : null)
+        if (!filter) return files
+        const selected = this.filterSearchFileArray(filter, files)
+        return markdownOnly && filter === 'markdown' ? [...selected, ...this.getAdditionalExtensionFiles(files)] : selected
+    }
+
+    private get fuzzySearch(): FileFuzzySearch {
+        return this.plugin.vaultIndex.search(this.activeFilter ?? '', (files) => this.selectFiles(files))
     }
 
     private getFilesForCurrentFilter(): SearchFile[] {
-        const files = this.files ?? []
-        if (!this.activeFilter) return files
-
-        if (this.plugin.settings.markdownOnly && this.plugin.settings.additionalExtensions && this.activeFilter === 'markdown') {
-            return [
-                ...this.filterSearchFileArray(this.activeFilter, files),
-                ...this.getAdditionalExtensionFiles(files),
-            ]
-        }
-
-        return this.filterSearchFileArray(this.activeFilter, files)
+        return this.selectFiles(this.plugin.vaultIndex.all())
     }
 
     private getFolderSearchIndex(folderPath: string): FileFuzzySearch {
-        const cacheKey = `${this.activeFilter ?? ''}:${folderPath.toLowerCase()}`
-        if (this.folderSearchIndex && this.folderSearchIndexKey === cacheKey) {
-            return this.folderSearchIndex
-        }
-
-        const files = this.getFilesForCurrentFilter().filter(file => isFileInFolderPath(file.path, folderPath))
-        this.folderSearchIndex = this.createFuzzySearch(files)
-        this.folderSearchIndexKey = cacheKey
-        return this.folderSearchIndex
+        return this.plugin.vaultIndex.search(`${this.activeFilter ?? ''}:${folderPath.toLowerCase()}`,
+            (files) => this.selectFiles(files).filter(file => isFileInFolderPath(file.path, folderPath)))
     }
 
     // 重写 close 方法来检查 hideOnBlur 设置
@@ -186,52 +126,6 @@ export default class HomeTabFileSuggester extends TextInputSuggester<Fuse.FuseRe
         return arrayToFilter.filter(file => isValidExtension(filterKey) ? file.extension === filterKey : file.fileType === filterKey)
     }
 
-    updateUnresolvedFiles(){
-        const unresolvedFiles = getUnresolvedMarkdownFiles(this.app)
-        let newFiles = false
-        if(this.files){
-            unresolvedFiles.forEach((unresolvedFile) => {
-                if(!this.files.includes(unresolvedFile)){
-                    this.files.push(unresolvedFile)
-                    newFiles = true
-                }
-            })
-            if(newFiles){
-                this.fuzzySearch.updateSearchArray(this.files)
-                this.folderSearchIndex = undefined
-                this.folderSearchIndexKey = undefined
-            }
-        }
-    }
-
-    updateSearchfilesList(file:TFile, oldPath?: string){
-        this.app.metadataCache.onCleanCache(() => {
-            if(oldPath){
-                this.files.splice(this.files.findIndex((f) => f.path === oldPath),1)
-                this.files.push(generateSearchFile(file, this.app))
-            }
-            if(file.deleted){
-                this.files.splice(this.files.findIndex((f) => f.path === file.path),1)
-    
-                // if(isUnresolved({name: file.name, path: file.path, basename: file.basename, extension: file.extension})){
-                //     this.files.push(generateMarkdownUnresolvedFile(file.path))
-                // }
-            }
-            else{
-                const fileIndex = this.files.findIndex((f) => f.path === file.path)
-                if(fileIndex === -1){
-                    this.files.push(generateSearchFile(file, this.app))
-                }
-                else if(this.files[fileIndex].isUnresolved){
-                    this.files[fileIndex] = generateSearchFile(file, this.app)
-                }
-            }
-            this.fuzzySearch.updateSearchArray(this.files)
-            this.folderSearchIndex = undefined
-            this.folderSearchIndexKey = undefined
-        })
-    }
-
     onNoSuggestion(): void {
         super.onNoSuggestion()
     }
@@ -257,9 +151,7 @@ export default class HomeTabFileSuggester extends TextInputSuggester<Fuse.FuseRe
             return this.getFolderSearchIndex(folderSearch.folderPath).rawSearch(query, this.plugin.settings.maxResults)
         }
         
-        const results = this.fuzzySearch.rawSearch(query, this.plugin.settings.maxResults);
-        
-        return results;
+        return this.fuzzySearch.rawSearch(query, this.plugin.settings.maxResults)
     }
 
     useSelectedItem(selectedItem: Fuse.FuseResult<SearchFile>, newTab?: boolean): void {
@@ -417,12 +309,10 @@ export default class HomeTabFileSuggester extends TextInputSuggester<Fuse.FuseRe
 
             // If a file with the same filename exists open it
             // Mimics the behaviour of the default quick switcher
-            const files = this.files.filter(file => file.fileType === 'markdown')
-            if(files.map(file => file.basename).includes(input)){
-                const fileToOpen = files.find(f => f.basename === input)?.file
-                if(fileToOpen && fileToOpen instanceof TFile){
-                    this.openFile(fileToOpen, newTab)
-                }
+            const fileToOpen = this.app.vault.getMarkdownFiles().find(file => file.basename === input)
+            if(fileToOpen){
+                this.openFile(fileToOpen, newTab)
+                return
             }
             newFile = await this.app.vault.create(normalizePath(`${this.app.fileManager.getNewFileParent('').path}/${input}.md`), '')
         }
@@ -473,20 +363,6 @@ export default class HomeTabFileSuggester extends TextInputSuggester<Fuse.FuseRe
     
     setFileFilter(filterKey: FileType | FileExtension): void{
         this.activeFilter = filterKey
-        
-        void this.app.metadataCache.onCleanCache(() => {
-            let filesToFilter = this.plugin.settings.markdownOnly ? getSearchFiles(this.app, this.plugin.settings.unresolvedLinks) : this.files;
-            
-            // 如果启用了 markdownOnly 并且有额外后缀名，需要特殊处理
-            if (this.plugin.settings.markdownOnly && this.plugin.settings.additionalExtensions && filterKey === 'markdown') {
-                let filteredFiles = this.filterSearchFileArray(filterKey, filesToFilter);
-                const additionalFiles = this.getAdditionalExtensionFiles(filesToFilter);
-                filteredFiles = [...filteredFiles, ...additionalFiles];
-                this.fuzzySearch.updateSearchArray(filteredFiles);
-            } else {
-                this.fuzzySearch.updateSearchArray(this.filterSearchFileArray(filterKey, filesToFilter));
-            }
-        })
         
         this.suggester.setSuggestions([]) // Reset search suggestions
         this.close()

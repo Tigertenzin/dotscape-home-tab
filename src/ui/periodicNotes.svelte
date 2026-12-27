@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { App, Menu, type PaneType, type TFile, View } from "obsidian";
-	import { onDestroy } from "svelte";
+	import { App, Menu, type PaneType, type TAbstractFile, type TFile, View } from "obsidian";
+	import { onDestroy, onMount } from "svelte";
 	import { get } from "svelte/store";
 	import type { HomeTabSettings } from "src/settings";
 	import type HomeTabSearchBar from "src/homeTabSearchbar";
@@ -20,7 +20,12 @@
     let listWrapperEl: HTMLElement
 
     function refreshEntries(): void {
-        entries = buildPeriodicNoteEntries(app, pluginSettings)
+        const next = buildPeriodicNoteEntries(app, pluginSettings)
+        const same = next.length === entries.length && next.every((entry, i) => entry.path === entries[i].path
+            && entry.label === entries[i].label && entry.file === entries[i].file && entry.useFileDisplayName === entries[i].useFileDisplayName
+            && entry.format === entries[i].format && entry.template === entries[i].template)
+        if (same) return
+        entries = next
         if (selectedIndex >= entries.length) {
             selectedIndex = entries.length - 1
         }
@@ -42,6 +47,25 @@
     // Follow day/week/month rollovers while the tab stays open
     const rolloverInterval = window.setInterval(refreshEntries, 60_000)
     onDestroy(() => window.clearInterval(rolloverInterval))
+
+    // Timers stand still while a phone or laptop sleeps, so check the date again on
+    // waking: otherwise "Today" could still open (or create) yesterday's note.
+    onMount(() => {
+        const doc = listWrapperEl?.ownerDocument ?? document, win = doc.defaultView ?? window
+        doc.addEventListener('visibilitychange', refreshEntries)
+        win.addEventListener('focus', refreshEntries)
+        const changed = (file: TAbstractFile, oldPath?: string): void => {
+            if (entries.some((entry) => entry.path === file.path || entry.path === oldPath)) refreshEntries()
+        }
+        const refs = [app.vault.on('create', changed), app.vault.on('delete', changed), app.vault.on('rename', changed)]
+        return () => {
+            doc.removeEventListener('visibilitychange', refreshEntries)
+            win.removeEventListener('focus', refreshEntries)
+            refs.forEach((ref) => app.vault.offref(ref))
+        }
+    })
+
+    const noMenu = new Menu()
 
     // Expand and focus the first item when requested from the search bar (Tab navigation).
     // Baseline against the current store value so a freshly mounted component (new tab)
@@ -126,7 +150,7 @@
 
     /** Opens the note, creating it first when it does not exist yet */
     async function openEntry(entry: PeriodicNoteEntry, newTab?: boolean | PaneType): Promise<TFile | undefined> {
-        const file = await openOrCreatePeriodicNote(app, entry)
+        const file = await openOrCreatePeriodicNote(app, pluginSettings, entry)
         if (file) {
             refreshEntries() // update the pending badge after creation
         }
@@ -197,7 +221,7 @@
                 <div class="home-tab-periodic-note-wrapper"
                     on:contextmenu|preventDefault={(event) => showEntryMenu(event, entry)}>
                     <FileDisplayItem file={entry.file} displayName={entry.useFileDisplayName && entry.file ? undefined : entry.label}
-                        {app} {pluginSettings} contextualMenu={new Menu()}
+                        {app} {pluginSettings} contextualMenu={noMenu}
                         customOpen={(newTab) => openEntry(entry, newTab)}
                         showMenuButton={false}
                         showIcon={false}

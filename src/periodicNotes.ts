@@ -1,13 +1,7 @@
-import { App, moment, normalizePath, TFile, type IconName } from 'obsidian'
+import { App, normalizePath, Notice, TFile, type IconName } from 'obsidian'
 import { t } from './i18n'
 import type { HomeTabSettings } from './settings'
-
-/**
- * obsidian re-exports the moment namespace whose type is not callable
- * (the moment types are not part of this project), so keep a minimal
- * callable signature for the format tokens used here.
- */
-const momentFn = moment as unknown as () => { format: (format: string) => string }
+import { currentMoment, dayOfWeek, type MomentDate } from './weekStart'
 
 export type PeriodType = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
 
@@ -93,8 +87,7 @@ const PERIOD_LABEL_CUSTOM_KEYS: Record<PeriodType, keyof HomeTabSettings> = {
  * Renders {{token}} placeholders (the token content is a moment.js format,
  * e.g. "{{MM}}月{{DD}}日" -> "09月26日") used by custom display names.
  */
-export function formatPeriodicLabel(input: string): string {
-	const now = momentFn()
+export function formatPeriodicLabel(input: string, now: MomentDate): string {
 	return input.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_match, token: string) => now.format(token.trim()))
 }
 
@@ -165,7 +158,8 @@ export function hasAutoPeriodSource(app: App): boolean {
 	return Object.keys(getAutoPeriodConfigs(app)).length > 0
 }
 
-function buildEntry(app: App, noteName: string, folder: string, format: string, template: string, icon: IconName, labelInput?: string): PeriodicNoteEntry {
+function buildEntry(app: App, now: MomentDate, folder: string, format: string, template: string, icon: IconName, labelInput?: string): PeriodicNoteEntry {
+	const noteName = now.format(format)
 	const normalizedFolder = folder.trim().replace(/^\/+|\/+$/g, '')
 	const path = normalizePath(normalizedFolder ? `${normalizedFolder}/${noteName}.md` : `${noteName}.md`)
 	const abstract = app.vault.getAbstractFileByPath(path)
@@ -173,7 +167,7 @@ function buildEntry(app: App, noteName: string, folder: string, format: string, 
 	// Label: custom text (with {{token}} placeholders) when provided,
 	// otherwise just the note file name without its folder path
 	const trimmedLabel = labelInput?.trim()
-	const label = trimmedLabel ? formatPeriodicLabel(trimmedLabel) : noteName.slice(noteName.lastIndexOf('/') + 1)
+	const label = trimmedLabel ? formatPeriodicLabel(trimmedLabel, now) : noteName.slice(noteName.lastIndexOf('/') + 1)
 	return {
 		path,
 		label,
@@ -191,7 +185,7 @@ export function buildPeriodicNoteEntries(app: App, settings: HomeTabSettings): P
 	const entries: PeriodicNoteEntry[] = []
 	if (!settings.showPeriodicNotes) return entries
 
-	const now = momentFn()
+	const now = currentMoment(app, settings.periodicNotesWeekStart)
 
 	if (settings.periodicNotesMode === 'custom') {
 		settings.periodicNotesCustom.forEach((custom) => {
@@ -203,7 +197,7 @@ export function buildPeriodicNoteEntries(app: App, settings: HomeTabSettings): P
 			const nameFormat = formatParts.pop()
 			if (!nameFormat) return
 			const folder = [custom.folder ?? '', formatParts.join('/')].filter((part) => part.trim() !== '').join('/')
-			entries.push(buildEntry(app, now.format(nameFormat), folder, nameFormat, '', 'calendar', custom.label))
+			entries.push(buildEntry(app, now, folder, nameFormat, '', 'calendar', custom.label))
 		})
 		return entries
 	}
@@ -221,7 +215,7 @@ export function buildPeriodicNoteEntries(app: App, settings: HomeTabSettings): P
 		} else if (labelMode === 'custom') {
 			labelInput = (settings[PERIOD_LABEL_CUSTOM_KEYS[type]] as string) ?? ''
 		}
-		entries.push(buildEntry(app, now.format(config.format), config.folder, config.format, config.template, PERIOD_ICONS[type], labelInput))
+		entries.push(buildEntry(app, now, config.folder, config.format, config.template, PERIOD_ICONS[type], labelInput))
 	})
 	return entries
 }
@@ -232,12 +226,19 @@ function resolveTemplateFile(app: App, templatePath: string): TFile | undefined 
 	return app.metadataCache.getFirstLinkpathDest(`${cleaned}.md`, '') ?? undefined
 }
 
-/** Renders the {{date}}/{{time}}/{{title}} placeholders like the Daily notes plugin does */
-function applyTemplate(template: string, noteName: string, format: string): string {
-	const now = momentFn()
+/**
+ * Renders the placeholders the Daily notes and Periodic Notes plugins know: {{title}}, {{date}} and
+ * {{time}} with an optional offset and format ({{date+1d:YYYY-MM-DD}}), {{yesterday}}, {{tomorrow}}
+ * and the days of the week ({{monday:YYYY-MM-DD}}).
+ */
+function applyTemplate(template: string, noteName: string, format: string, now: MomentDate): string {
 	return template
-		.replace(/\{\{\s*time\s*(?::\s*([^}]+))?\s*\}\}/gi, (_match, timeFormat?: string) => now.format(timeFormat?.trim() || 'HH:mm'))
-		.replace(/\{\{\s*date\s*(?::\s*([^}]+))?\s*\}\}/gi, (_match, dateFormat?: string) => now.format(dateFormat?.trim() || format))
+		.replace(/\{\{\s*(date|time)\s*(?:([+-]\d+)([yqmwdhs]))?\s*(?::\s*([^}]+))?\s*\}\}/gi, (_match, kind: string, amount?: string, unit?: string, wanted?: string) => {
+			const date = amount && unit ? now.clone().add(parseInt(amount, 10), unit) : now
+			return date.format(wanted?.trim() || (kind.toLowerCase() === 'time' ? 'HH:mm' : format))
+		})
+		.replace(/\{\{\s*(yesterday|tomorrow)\s*\}\}/gi, (_match, day: string) => now.clone().add(day.toLowerCase() === 'tomorrow' ? 1 : -1, 'd').format(format))
+		.replace(/\{\{\s*(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s*:\s*([^}]+?)\s*\}\}/gi, (match, day: string, wanted: string) => dayOfWeek(now, day)?.format(wanted) ?? match)
 		.replace(/\{\{\s*title\s*\}\}/gi, noteName)
 }
 
@@ -246,7 +247,7 @@ function applyTemplate(template: string, noteName: string, format: string): stri
  * including its folder and configured template — mimicking the Daily notes /
  * Periodic Notes commands.
  */
-export async function openOrCreatePeriodicNote(app: App, entry: PeriodicNoteEntry): Promise<TFile | undefined> {
+export async function openOrCreatePeriodicNote(app: App, settings: HomeTabSettings, entry: PeriodicNoteEntry): Promise<TFile | undefined> {
 	const existing = app.vault.getAbstractFileByPath(entry.path)
 	if (existing instanceof TFile) return existing
 
@@ -265,7 +266,7 @@ export async function openOrCreatePeriodicNote(app: App, entry: PeriodicNoteEntr
 		const templateFile = resolveTemplateFile(app, entry.template)
 		if (templateFile) {
 			try {
-				content = applyTemplate(await app.vault.read(templateFile), noteName, entry.format)
+				content = applyTemplate(await app.vault.read(templateFile), noteName, entry.format, currentMoment(app, settings.periodicNotesWeekStart))
 			} catch {
 				content = ''
 			}
@@ -274,8 +275,11 @@ export async function openOrCreatePeriodicNote(app: App, entry: PeriodicNoteEntr
 
 	try {
 		return await app.vault.create(entry.path, content)
-	} catch {
+	} catch (error) {
 		const fallback = app.vault.getAbstractFileByPath(entry.path)
-		return fallback instanceof TFile ? fallback : undefined
+		if (fallback instanceof TFile) return fallback
+		console.error('Dotscape: could not create a periodic note', entry.path, error)
+		new Notice(t().newNoteModal.createFailed)
+		return undefined
 	}
 }

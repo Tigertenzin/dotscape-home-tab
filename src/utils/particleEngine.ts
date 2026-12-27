@@ -201,6 +201,12 @@ const BASE_DAMPING_RATE = 0.042 // per 60 Hz frame at speed 1: velocity half-lif
 const RECOVERY_SPEED_DEFAULT = 1.4
 const RECOVERY_SPEED_MIN = 0.6
 const RECOVERY_SPEED_MAX = 2.5
+// Faster displays draw no more often than this, and a title that only drifts is drawn
+// about 30 times a second like the scenes: its slow motion looks the same.
+const MIN_FRAME_MS = 10
+const CALM_FRAME_MS = 28
+/** Slower and nearer to home than this (CSS px, px per frame) counts as at rest. */
+const REST = 0.02
 const MAX_FRAME_STEPS = 3 // a stalled frame (hidden tab, long task) counts as at most 3 reference steps
 const GLOW_BLUR_PX = 6
 const MAX_PARTICLES = 30000
@@ -375,6 +381,12 @@ export class ParticleWordmarkEngine {
     private resizeTimer: number | null = null
     /** Timestamp of the previous animation frame, in the container window's clock. */
     private lastFrameTime: number | null = null
+    /** Every particle is home, so only the idle motion is left to draw. */
+    private atRest = false
+    /** Nothing at all moves on its own: no idle motion, no moving gradient. */
+    private readonly motionless: boolean
+    /** The canvas shows the current particles. */
+    private drawn = false
     private rebuildTimestamps: number[] = []
 
     private readonly handleMouseMove = (event: MouseEvent): void => {
@@ -446,17 +458,18 @@ export class ParticleWordmarkEngine {
         // Resolve from the window that hosts the container (popout-safe)
         this.isTouch = 'ontouchstart' in (container.ownerDocument.defaultView ?? window)
         const ownerWindow = container.ownerDocument.defaultView ?? window
-        this.parallaxEnabled = options.parallax === true && !this.isTouch
-            && !ownerWindow.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        const reducedMotion = ownerWindow.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+        this.parallaxEnabled = options.parallax === true && !this.isTouch && !reducedMotion
         this.repulsionRadius = options.repulsionRadius * (this.isTouch ? TOUCH_REPULSION_FACTOR : 1)
         this.repulsionStrength = options.repulsionStrength
         this.disturbanceProfile = createDisturbanceProfile(options.disturbanceFalloff)
         this.zoom = Math.min(Math.max(options.zoom, 1), MAX_ZOOM)
         this.canvasPaddingTop = normalizeParticleCanvasPadding(options.canvasPaddingTop, 50)
         this.canvasPaddingBottom = normalizeParticleCanvasPadding(options.canvasPaddingBottom, 30)
-        this.ambientMotion = options.ambientMotion ?? 'none'
+        this.ambientMotion = reducedMotion ? 'none' : options.ambientMotion ?? 'none'
         this.colorMode = options.colorMode ?? 'original'
-        this.gradientAnimation = options.gradientAnimation ?? 'static'
+        this.gradientAnimation = reducedMotion ? 'static' : options.gradientAnimation ?? 'static'
+        this.motionless = this.ambientMotion === 'none' && (this.colorMode !== 'gradient' || this.gradientAnimation === 'static')
         this.gradientAngle = options.gradientAngle ?? 180
         const area = options.gradientArea ?? 30
         this.gradientArea = Number.isFinite(area) ? Math.min(Math.max(area, 10), 90) / 100 : 0.3
@@ -598,6 +611,8 @@ export class ParticleWordmarkEngine {
             if (this.destroyed || token !== this.buildToken || !this.canvas || !this.renderContext) return
             this.updateCanvasDimensions(contentRect.width, contentRect.height)
             this.particles = particles
+            this.atRest = false
+            this.drawn = false
             const width = Math.ceil(this.cssWidth * this.renderScale)
             const height = Math.ceil(this.cssHeight * this.renderScale)
             if (this.canvas.width !== width || this.canvas.height !== height) {
@@ -1002,6 +1017,13 @@ export class ParticleWordmarkEngine {
                 return
             }
             const now = this.now()
+            const calm = this.atRest && this.mouse.x === -9999
+                && this.parallaxX === this.parallaxTargetX && this.parallaxY === this.parallaxTargetY
+            if (this.lastFrameTime !== null && now - this.lastFrameTime < (calm ? CALM_FRAME_MS : MIN_FRAME_MS)
+                || calm && this.motionless && this.drawn) {
+                this.rafId = window.requestAnimationFrame(frame)
+                return
+            }
             // Frame delta in 60 Hz reference frames (1 = 16.7 ms), clamped so a
             // stalled frame simulates a short hitch instead of jumping ahead.
             const dt = this.lastFrameTime === null
@@ -1009,8 +1031,9 @@ export class ParticleWordmarkEngine {
                 : Math.min(Math.max((now - this.lastFrameTime) / REFERENCE_FRAME_MS, 0), MAX_FRAME_STEPS)
             this.lastFrameTime = now
             if (this.parallaxEnabled) this.updateParallax(dt)
-            this.step(dt)
+            if (!calm) this.step(dt)
             this.render()
+            this.drawn = true
             this.rafId = window.requestAnimationFrame(frame)
         }
         this.rafId = window.requestAnimationFrame(frame)
@@ -1070,6 +1093,7 @@ export class ParticleWordmarkEngine {
         const spring = this.springStrength * dt
         const damping = Math.exp(-this.dampingRate * dt)
         const travel = dt
+        let unrest = 0
         for (const particle of this.particles) {
             const dx = particle.x - mouseX
             const dy = particle.y - mouseY
@@ -1086,7 +1110,9 @@ export class ParticleWordmarkEngine {
             particle.vy *= damping
             particle.x += particle.vx * travel
             particle.y += particle.vy * travel
+            unrest = Math.max(unrest, Math.abs(particle.vx), Math.abs(particle.vy), Math.abs(particle.hx - particle.x), Math.abs(particle.hy - particle.y))
         }
+        this.atRest = unrest < REST
     }
 
     /**
@@ -1101,6 +1127,7 @@ export class ParticleWordmarkEngine {
         const reach = radius * this.disturbanceProfile.range
         const radiusSquared = reach * reach
         const impulse = this.repulsionStrength * TOUCH_BURST_IMPULSE
+        this.atRest = false
         for (const particle of this.particles) {
             const dx = particle.x - x
             const dy = particle.y - y

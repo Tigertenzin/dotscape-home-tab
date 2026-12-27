@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
-    import { getAllTags, getIcon, Notice, TFolder, type View } from 'obsidian';
+    import { onDestroy, onMount } from 'svelte';
+    import { getAllTags, getIcon, Notice, TFolder, type EventRef, type View } from 'obsidian';
     import type { HomeTabSettings, VaultStatItemKey } from 'src/settings';
     import type HomeTabSearchBar from 'src/homeTabSearchbar';
     import { revealFolderInExplorer } from 'src/utils/folderRevealUtils';
@@ -48,17 +48,24 @@
             tags: tags.size,
         }
     }
-    const recalc = debounce(computeStats, 1000)
+    const recalc = debounce(() => { if (mounted) computeStats() }, 1000)
 
+    let mounted = true
+    const vaultRefs: EventRef[] = [], cacheRefs: EventRef[] = []
     onMount(() => {
         computeStats()
         // 库结构变化
-        view.registerEvent(app.vault.on('create', recalc))
-        view.registerEvent(app.vault.on('delete', recalc))
-        view.registerEvent(app.vault.on('rename', recalc))
+        vaultRefs.push(app.vault.on('create', recalc))
+        vaultRefs.push(app.vault.on('delete', recalc))
+        vaultRefs.push(app.vault.on('rename', recalc))
         // 元数据（标签）变化；'resolved' 覆盖启动时的首次索引
-        view.registerEvent(app.metadataCache.on('resolved', recalc))
-        view.registerEvent(app.metadataCache.on('changed', recalc))
+        cacheRefs.push(app.metadataCache.on('resolved', recalc))
+        cacheRefs.push(app.metadataCache.on('changed', recalc))
+    })
+    onDestroy(() => {
+        mounted = false
+        vaultRefs.forEach((ref) => app.vault.offref(ref))
+        cacheRefs.forEach((ref) => app.metadataCache.offref(ref))
     })
 
     // 顺序只由 vaultStatsOrder 决定（与设置页拖拽排序一致），vaultStatsItems 仅表示启用与否

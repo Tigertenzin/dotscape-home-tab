@@ -77,7 +77,8 @@ export class bookmarkedFilesManager extends Component{
             bookmarkedItems.forEach((item: BookmarkItem) => {
                 if (item.type === 'file'){
                     const file = this.app.vault.getAbstractFileByPath(item.path)
-                    if (file instanceof TFile){
+                    // A file can be bookmarked in several groups, or once per heading; list it once
+                    if (file instanceof TFile && !bookmarkedFiles.some((entry) => entry.file === file)){
                         bookmarkedFiles.push({ file, iconId: undefined, title: item.title || undefined })
                     }
                 }
@@ -95,9 +96,16 @@ export class bookmarkedFilesManager extends Component{
                 iconId: item.iconId,
                 title: item.title
             }))
+            if(JSON.stringify(storeObj) === JSON.stringify(this.plugin.settings.bookmarkedFileStore)) return
             this.plugin.settings.bookmarkedFileStore = storeObj
             await this.plugin.saveData(this.plugin.settings)
         }
+    }
+
+    /** Reads the chosen icons again, after another device has changed them. */
+    reload(): void {
+        this.loadStoredBookmarkedFiles()
+        this.updateBookmarkedFiles()
     }
 
     private loadStoredBookmarkedFiles(): void{

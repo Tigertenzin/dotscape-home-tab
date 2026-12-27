@@ -14,6 +14,7 @@ import { t } from './i18n'
 import { pluginSettingsStore, bookmarkedFiles } from './store'
 import { RecentFileManager } from './recentFiles';
 import { bookmarkedFilesManager } from './bookmarkedFiles';
+import { VaultIndex } from './suggester/vaultIndex';
 
 declare module 'obsidian'{
 	interface App{
@@ -82,10 +83,15 @@ export default class HomeTab extends Plugin {
 	settings: HomeTabSettings;
 	recentFileManager: RecentFileManager
 	bookmarkedFileManager: bookmarkedFilesManager
-	activeEmbeddedHomeTabViews: EmbeddedHomeTab[]
+	activeEmbeddedHomeTabViews: EmbeddedHomeTab[] = []
+	vaultIndex: VaultIndex
 	
 	async onload() {
 		await this.loadSettings();
+		// Everything a view needs has to exist before one can open
+		pluginSettingsStore.set(this.settings)
+		this.vaultIndex = new VaultIndex(this.app, this)
+		this.recentFileManager = new RecentFileManager(this.app, this)
 		this.addSettingTab(new HomeTabSettingTab(this.app, this))
 		this.registerView(VIEW_TYPE, (leaf) => new HomeTabView(leaf, this));		
 
@@ -94,13 +100,8 @@ export default class HomeTab extends Plugin {
 		// The accent color can change without the theme changing
 		this.registerEvent(this.app.workspace.on('css-change', () => pluginSettingsStore.update((s) => s)))
 		// Refocus search bar on leaf change
-		this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf: WorkspaceLeaf) => {if(leaf.view instanceof HomeTabView){leaf.view.searchBar.focusSearchbar()}}))
+		this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf: WorkspaceLeaf | null) => {if(leaf?.view instanceof HomeTabView){leaf.view.searchBar.focusSearchbar()}}))
 
-		pluginSettingsStore.set(this.settings) // Store the settings for the svelte components
-
-		this.activeEmbeddedHomeTabViews = []
-
-		this.recentFileManager = new RecentFileManager(this.app, this)
 		this.recentFileManager.load()
 
 		this.addCommand({
@@ -148,15 +149,12 @@ export default class HomeTab extends Plugin {
 				}
 				// Close all other open leaves
 				if(this.settings.closePreviousSessionTabs){
-					// Get open leaves type
-					const leafTypes: string[] = []
+					// Only tabs in the main area: a note pinned in a sidebar stays
+					const others: WorkspaceLeaf[] = []
 					this.app.workspace.iterateRootLeaves((leaf) => {
-						const leafType = leaf.view.getViewType()
-						if(leafTypes.indexOf(leafType) === -1 && leafType != VIEW_TYPE){
-							leafTypes.push(leafType)
-						}
+						if(leaf.view.getViewType() !== VIEW_TYPE) others.push(leaf)
 					})
-					leafTypes.forEach((type) => this.app.workspace.detachLeavesOfType(type))
+					others.forEach((leaf) => leaf.detach())
 				}
 			}
 		})
@@ -179,6 +177,24 @@ export default class HomeTab extends Plugin {
 		// A scene that has since been removed goes back to the default
 		if (!SCENES[this.settings.scene] && !['auto', 'season', 'time', 'random'].includes(this.settings.scene)) this.settings.scene = 'auto'
 		this.settings.contentSectionOrder = normalizeContentSectionOrder(this.settings.contentSectionOrder)
+	}
+
+	/**
+	 * The settings file was changed by a sync service, so by another device. Without this,
+	 * the next save here would put this device's older settings back.
+	 */
+	async onExternalSettingsChange(): Promise<void> {
+		// A file that is missing or half written must not count as a first run
+		const saved = await this.loadData().catch(() => null) as Partial<HomeTabSettings> | null
+		if (!saved?.harborImported) return
+		// Open views and the settings page hold on to this object, so change it in place
+		const live = this.settings
+		await this.loadSettings()
+		this.settings = Object.assign(live, this.settings)
+		pluginSettingsStore.set(this.settings)
+		this.syncPointerGlowState()
+		this.recentFileManager.loadStoredRecentFiles()
+		this.bookmarkedFileManager?.reload()
 	}
 
 	/**

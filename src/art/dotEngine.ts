@@ -19,6 +19,8 @@ export class DotEngine {
     private readonly ctx: CanvasRenderingContext2D
     private readonly small: HTMLCanvasElement
     private readonly observer: ResizeObserver
+    private readonly viewport: IntersectionObserver
+    private readonly stillness: MediaQueryList
     private readonly pointer: Pointer = { x: 0, y: 0, on: false, taps: [] }
     private readonly listeners = new AbortController()
     private stage: Stage | null = null
@@ -60,21 +62,31 @@ export class DotEngine {
         pane.addEventListener('pointercancel', leave, options)
         pane.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') leave() }, options)
         const refresh = (): void => { this.stale = true }
-        pane.addEventListener('scroll', refresh, options)
+        // A banner scrolls along with the page, so nothing moves relative to it
+        pane.addEventListener('scroll', () => { if (this.position === 'behind') refresh() }, options)
         this.observer = new ResizeObserver(refresh)
         this.observer.observe(pane)
         const page = pane.querySelector('.home-tab')
         if (page) this.observer.observe(page)
+        this.stillness = this.win.matchMedia('(prefers-reduced-motion: reduce)')
         const loop = (now: number): void => {
             this.frame = this.win.requestAnimationFrame(loop)
             this.step(now)
         }
-        this.frame = this.win.requestAnimationFrame(loop)
+        // Runs only while some of the canvas is in view: not in background tabs, nor once a banner is scrolled away
+        const Observer = (this.win as Window & typeof globalThis).IntersectionObserver
+        this.viewport = new Observer((entries) => {
+            this.win.cancelAnimationFrame(this.frame)
+            this.last = null
+            if (entries[entries.length - 1].isIntersecting) this.frame = this.win.requestAnimationFrame(loop)
+        })
+        this.viewport.observe(canvas)
     }
 
     destroy(): void {
         this.win.cancelAnimationFrame(this.frame)
         this.observer.disconnect()
+        this.viewport.disconnect()
         this.listeners.abort()
     }
 
@@ -213,12 +225,14 @@ export class DotEngine {
         if (this.last !== null && now - this.last < 32) return
         const dark = !this.canvas.ownerDocument.body.classList.contains('theme-light')
         if (dark !== this.dark) { this.dark = dark; this.stale = true }
+        // Moving to a screen with another pixel density doesn't resize anything
+        if (this.ratio !== latticeFor(this.win).ratio) this.stale = true
         if (this.stale) { this.stale = false; this.fit() }
         if (!this.stage || !this.tick) return
         const dt = this.last === null ? 0.033 : Math.min(0.1, (now - this.last) / 1000)
         this.last = now
-        const still = this.win.matchMedia('(prefers-reduced-motion: reduce)').matches
-        if (still && this.drawn && !this.pointer.on) return
+        // Dots the pointer pushed aside still get to slide back
+        if (this.stillness.matches && this.drawn && !this.pointer.on && this.push < 0.03) return
         this.time += dt
         this.push += ((this.pointer.on ? 1 : 0) - this.push) * Math.min(1, dt * 9)
         this.stage.begin()
