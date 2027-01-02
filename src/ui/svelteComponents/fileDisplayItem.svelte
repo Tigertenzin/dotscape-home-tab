@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { File, FilePieChart, FileText, FileAudio, FileImage, FileVideo, LayoutDashboard, Table, Database, X as DeleteIcon, MoreHorizontal, Plus} from 'lucide-svelte'
+    import { File, FilePieChart, FileText, FileAudio, FileImage, FileVideo, LayoutDashboard, Table, Database, X as DeleteIcon, MoreHorizontal, Plus, ChevronDown} from 'lucide-svelte'
     import { type TFile, type IconName, Keymap, type PaneType, App, Menu, Platform, getIcon } from 'obsidian';
     import { getFileTypeFromExtension } from 'src/utils/getFileTypeUtils';
 	import type { HomeTabSettings } from 'src/settings';
@@ -25,6 +25,8 @@
     // Text-only item (e.g. periodic notes): renders no file type / custom icon
     export let showIcon: boolean = true
     export let gridAligned: boolean = false
+    // Shows the item as a bookmark group that opens and closes (through customOpen)
+    export let group: { count: number, open: boolean } | undefined = undefined
 
     let metadataRevision = 0
     // The revision makes metadata edits refresh the label without reopening the tab.
@@ -97,6 +99,10 @@
     class:grid={gridAligned}
     class:has-menu={showMenuButton}
     class:has-pending={pending}
+    class:is-group={group}
+    class:is-open={group?.open}
+    role={group ? 'button' : undefined}
+    aria-expanded={group?.open}
     on:mousedown|preventDefault="{e => handleMouseClick(e, file)}">
 
     {#if showMenuButton}
@@ -112,7 +118,7 @@
         {#if customIcon}
             <svg xmlns="http://www.w3.org/2000/svg"  width="24" height="24"
                         viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+                        stroke-width={group ? 1.75 : 1} stroke-linecap="round" stroke-linejoin="round"
                         class="lucide-icon lucide lucide-{customIcon}">
                             {@html getIcon(customIcon)?.innerHTML}
             </svg>
@@ -142,7 +148,13 @@
     </div>
     {/if}
     <div class="home-tab-file-item-name">
-        {filename}
+        {#if group}
+            <span class="home-tab-file-item-group-title">{filename}</span>
+            <span class="home-tab-file-item-group-count">{group.count}</span>
+            <span class="home-tab-file-item-group-chevron"><ChevronDown strokeWidth={2} width={14} height={14}/></span>
+        {:else}
+            {filename}
+        {/if}
     </div>
 
     {#if pending}
@@ -291,6 +303,58 @@
         right: 2px;
         width: 14px;
         height: 14px;
+    }
+
+    /* Bookmark groups: a bold name, the number of files and a chevron */
+    .home-tab-file-item.is-group{
+        cursor: pointer;
+    }
+    .home-tab-file-item.is-group.is-open:not(:hover, .selected){
+        background-color: color-mix(in srgb, var(--text-normal) 5%, transparent);
+    }
+    .home-tab-file-item.is-group .home-tab-file-item-name{
+        padding-right: 0;
+    }
+    .home-tab-file-item-group-title{
+        font-weight: var(--font-bold, 700);
+    }
+    .home-tab-file-item-group-count{
+        margin-left: 4px;
+        font-size: var(--font-ui-smaller);
+        opacity: 0.6;
+    }
+    .home-tab-file-item-group-chevron{
+        display: inline-flex;
+        margin-left: 2px;
+        vertical-align: middle;
+        opacity: 0.6;
+        transition: transform 150ms ease;
+    }
+    .home-tab-file-item-group-chevron :global(svg){
+        width: 14px;
+        height: 14px;
+    }
+    .home-tab-file-item.is-group:not(.is-open) .home-tab-file-item-group-chevron{
+        transform: rotate(-90deg);
+    }
+    /* On one line, a long name is cut short before the number and chevron */
+    .home-tab-file-item.is-group.compact .home-tab-file-item-name{
+        display: flex;
+        align-items: center;
+    }
+    .compact .home-tab-file-item-group-title{
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .compact .home-tab-file-item-group-count,
+    .compact .home-tab-file-item-group-chevron{
+        flex-shrink: 0;
+    }
+    @media (prefers-reduced-motion: reduce){
+        .home-tab-file-item-group-chevron{
+            transition: none;
+        }
     }
 
     @media(max-width: 600px){

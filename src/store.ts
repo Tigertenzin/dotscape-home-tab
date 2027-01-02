@@ -7,6 +7,8 @@ export type { SectionFocusTarget } from './utils/contentSections'
 
 export const pluginSettingsStore = writable<HomeTabSettings>()
 export const bookmarkedFiles = writable<bookmarkedFile[]>()
+/** Paths of the bookmark groups that are open, shared by all tabs */
+export const openBookmarkGroups = writable<string[]>([])
 export const recentFiles = writable<recentFile[]>([])
 
 // Tab focus follows the displayed section order, then returns to the search bar.

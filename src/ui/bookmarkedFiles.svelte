@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { App, Menu, Notice, TFile, View, getIcon } from "obsidian";
+	import { App, Menu, TFile, View, getIcon } from "obsidian";
 	import type { HomeTabSettings } from "src/settings";
 	import { IconSelectionModal } from "src/iconSelectionModal";
-	import FileDisplayItem from "./svelteComponents/fileDisplayItem.svelte";
-	import type { bookmarkedFile, bookmarkedFilesManager } from "src/bookmarkedFiles";
+	import BookmarkList from "./svelteComponents/bookmarkList.svelte";
+	import { flattenRows, type bookmarkFileRow, type bookmarkGroupRow, type bookmarkRow, type bookmarkedFile, type bookmarkedFilesManager } from "src/bookmarkedFiles";
 	import type HomeTabSearchBar from "src/homeTabSearchbar";
-	import { advanceSectionFocus, sectionFocusRequest, type SectionFocusRequest } from "src/store";
+	import { advanceSectionFocus, openBookmarkGroups, sectionFocusRequest, type SectionFocusRequest } from "src/store";
 	import { get } from "svelte/store";
 	import { moveListSelectionVertically, moveListSelectionHorizontally, scrollListItemIntoView } from "src/utils/listNavigation";
 
@@ -17,7 +17,7 @@
 
     const app: App = view.leaf.app
 
-    let selectedFile: TFile
+    let menuRow: bookmarkFileRow
 
     // Section collapse state (only when pluginSettings.sectionCollapsible is on)
     let sectionCollapsed = false
@@ -35,19 +35,28 @@
 
     // bookmarkedFileManager is created in the plugin's onLayoutReady, which can run
     // after the view is restored from the saved workspace at startup: guard it
-    $: groupFilteredFiles = bookmarkedFileManager && bookmarkedFiles
-        ? bookmarkedFileManager.filterBySelectedGroups(bookmarkedFiles)
-        : (bookmarkedFiles ?? [])
+    // (pluginSettings is passed along because the group filter setting changes the rows)
+    function buildRows(files: bookmarkedFile[], _settings: HomeTabSettings): bookmarkRow[] {
+        return bookmarkedFileManager && files ? bookmarkedFileManager.getRows(files) : []
+    }
+    $: rows = buildRows(bookmarkedFiles, pluginSettings)
 
-    $: filteredFileList = filterQuery.trim()
-        ? groupFilteredFiles.filter(entry => {
-            const query = filterQuery.trim().toLowerCase()
-            const names = [entry.file.basename.toLowerCase()]
-            if (entry.title) names.push(entry.title.toLowerCase())
-            const extension = entry.file.extension.toLowerCase()
-            return names.some(name => name.includes(query)) || extension === query
+    // Filtering lists the matching files of all groups, open or not, each file once
+    function filterRows(allRows: bookmarkRow[], text: string): bookmarkRow[] {
+        const query = text.trim().toLowerCase()
+        const found = new Map<TFile, bookmarkFileRow>()
+        flattenRows(allRows, () => true).forEach(row => {
+            if (row.kind !== 'file' || found.has(row.entry.file)) return
+            const { file, title } = row.entry
+            const names = [file.basename.toLowerCase()]
+            if (title) names.push(title.toLowerCase())
+            if (names.some(name => name.includes(query)) || file.extension.toLowerCase() === query) found.set(file, row)
         })
-        : groupFilteredFiles
+        return [...found.values()]
+    }
+    $: shownRows = filterQuery.trim() ? filterRows(rows, filterQuery) : rows
+    // Every row on screen, in the order of the page, for the keyboard
+    $: visibleRows = flattenRows(shownRows, group => $openBookmarkGroups.includes(group.path))
 
     // Reset the keyboard selection whenever the filter text changes
     $: filterQuery, selectedFileIndex = -1
@@ -75,7 +84,7 @@
     }
 
     function focusFirstListItem(): void {
-        if (filteredFileList.length === 0) return
+        if (visibleRows.length === 0) return
         selectedFileIndex = 0
         setTimeout(() => listWrapperEl?.focus(), 0)
     }
@@ -83,6 +92,16 @@
     function openFile(file: TFile): void {
         const leaf = app.workspace.getLeaf(false)
         leaf.openFile(file)
+    }
+
+    function toggleGroup(group: bookmarkGroupRow): void {
+        bookmarkedFileManager.toggleGroup(group.path)
+    }
+
+    function handleGroupClick(group: bookmarkGroupRow): void {
+        // The rows below shift, so a keyboard selection would end up on another file
+        selectedFileIndex = -1
+        toggleGroup(group)
     }
 
     function focusSearchBar(): void {
@@ -101,7 +120,7 @@
     }
 
     function canAcceptListFocus(): boolean {
-        return !sectionCollapsed && filteredFileList.length > 0
+        return !sectionCollapsed && visibleRows.length > 0
     }
 
     function handleSectionFocusRequest(request: SectionFocusRequest): void {
@@ -132,7 +151,7 @@
     }
 
     function handleListKeydown(e: KeyboardEvent) {
-        if (filteredFileList.length === 0) return
+        if (visibleRows.length === 0) return
         if (e.key === 'ArrowDown') {
             e.preventDefault()
             selectedFileIndex = moveListSelectionVertically(listWrapperEl, selectedFileIndex, 1)
@@ -145,12 +164,12 @@
         }
         else if (e.key === 'ArrowRight') {
             e.preventDefault()
-            selectedFileIndex = moveListSelectionHorizontally(selectedFileIndex, filteredFileList.length, 1)
+            selectedFileIndex = moveListSelectionHorizontally(selectedFileIndex, visibleRows.length, 1)
             scrollListItemIntoView(listWrapperEl, selectedFileIndex)
         }
         else if (e.key === 'ArrowLeft') {
             e.preventDefault()
-            selectedFileIndex = moveListSelectionHorizontally(selectedFileIndex, filteredFileList.length, -1)
+            selectedFileIndex = moveListSelectionHorizontally(selectedFileIndex, visibleRows.length, -1)
             scrollListItemIntoView(listWrapperEl, selectedFileIndex)
         }
         else if (e.key === 'Home') {
@@ -160,14 +179,17 @@
         }
         else if (e.key === 'End') {
             e.preventDefault()
-            selectedFileIndex = filteredFileList.length - 1
+            selectedFileIndex = visibleRows.length - 1
             scrollListItemIntoView(listWrapperEl, selectedFileIndex)
         }
         else if (e.key === 'Enter') {
             e.preventDefault()
-            const entry = filteredFileList[selectedFileIndex]
-            if (entry) {
-                openFile(entry.file)
+            const row = visibleRows[selectedFileIndex]
+            if (row?.kind === 'group') {
+                toggleGroup(row)
+            }
+            else if (row) {
+                openFile(row.entry.file)
                 collapseFilter()
             }
         }
@@ -205,13 +227,13 @@
         collapseFilter()
     }
 
-    const selectIconModal: IconSelectionModal = new IconSelectionModal(app, undefined, (icon) => bookmarkedFileManager.updateFileIcon(selectedFile, icon))
+    const selectIconModal: IconSelectionModal = new IconSelectionModal(app, undefined, (icon) => bookmarkedFileManager.updateFileIcon(menuRow.entry.file, icon))
 
     const contextualMenu: Menu = new Menu()
             .addItem((item) => item
                 .setTitle('Remove bookmark')
                 .setIcon('trash-2')
-                .onClick(() => bookmarkedFileManager.removeBookmark(selectedFile)))
+                .onClick(() => bookmarkedFileManager.removeBookmark(menuRow.bookmark)))
             .addSeparator()
             .addItem((item) => item
                 .setTitle('Set custom icon')
@@ -266,21 +288,17 @@
         </div>
     {/if}
     {#if !sectionCollapsed}
-        <div class="home-tab-bookmarked-files-list"
-            class:compact={pluginSettings.compactMode}
-            class:grid={pluginSettings.fileListLayout === 'grid'}
+        <div class="home-tab-bookmarked-files-wrapper"
             bind:this={listWrapperEl}
             tabindex="-1"
             on:keydown={handleListKeydown}
             on:blur={handleListBlur}
         >
-            {#each filteredFileList as item (item.file.path)}
-                <FileDisplayItem file={item.file} customIcon={item.iconId} {app} {pluginSettings} {contextualMenu}
-                displayName={item.title}
-                selected={filteredFileList.indexOf(item) === selectedFileIndex}
-                gridAligned={pluginSettings.fileListLayout === 'grid'}
-                on:itemMenu={(e) => selectedFile = e.detail.file}/>
-            {/each}
+            <BookmarkList rows={shownRows} {app} {pluginSettings} {contextualMenu}
+                selectedRow={visibleRows[selectedFileIndex]}
+                openGroups={$openBookmarkGroups}
+                on:rowMenu={(e) => menuRow = e.detail}
+                on:toggleGroup={(e) => handleGroupClick(e.detail)}/>
         </div>
     {/if}
 </div>
@@ -297,12 +315,7 @@
         padding-top: 30px;
         margin: auto;
     }
-    .home-tab-bookmarked-files-list{
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-wrap: wrap;
-
+    .home-tab-bookmarked-files-wrapper{
         width: 100%;
         outline: none;
     }
@@ -404,30 +417,9 @@
         background-color: var(--background-modifier-form-field);
     }
 
-    .home-tab-bookmarked-files-list.compact{
-        gap: 6px 8px;
-    }
-
-    .home-tab-bookmarked-files-list.grid{
-        --home-tab-grid-item-width: 125px;
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--home-tab-grid-item-width), calc((100% - 24px) / 4))), 1fr));
-        gap: 6px 8px;
-        align-items: stretch;
-    }
-    .home-tab-bookmarked-files-list.grid.compact{
-        --home-tab-grid-item-width: 200px;
-    }
-
     @media(max-width: 600px){
         .home-tab-bookmarked-files-container{
             width: 90%;
-        }
-        .home-tab-bookmarked-files-list{
-            gap: 6px 8px;
-        }
-        .home-tab-bookmarked-files-list.grid{
-            --home-tab-grid-item-width: 200px;
         }
     }
 </style>

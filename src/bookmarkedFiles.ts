@@ -1,6 +1,7 @@
 import { Component, Notice, TAbstractFile, TFile, type App, type BookmarkItem, type BookmarksPlugin, type IconName } from "obsidian";
 import { get, type Writable } from "svelte/store";
 import type HomeTab from "./main";
+import { openBookmarkGroups } from "./store";
 
 export interface bookmarkedFileStore{
     filepath: string
@@ -13,6 +14,29 @@ export interface bookmarkedFile{
     iconId: IconName | undefined
     title?: string
 }
+
+export interface bookmarkFileRow{
+    kind: 'file'
+    // Unique among its neighbours
+    key: string
+    entry: bookmarkedFile
+    // The bookmark behind this row; the same file can have one in several groups
+    bookmark: BookmarkItem
+}
+export interface bookmarkGroupRow{
+    kind: 'group'
+    key: string
+    title: string
+    // Titles of this group and the groups around it, joined with "/"
+    path: string
+    // Files inside, including those in nested groups
+    count: number
+    rows: bookmarkRow[]
+}
+export type bookmarkRow = bookmarkFileRow | bookmarkGroupRow
+
+/** Kept per device and per vault, so opening a group never touches the synced settings. */
+const OPEN_GROUPS_KEY = 'dotscape-open-bookmark-groups'
 
 export class bookmarkedFilesManager extends Component{
     private app: App
@@ -29,6 +53,8 @@ export class bookmarkedFilesManager extends Component{
 
     onload(): void{
         // Load stored bookmarked files, then check if they've changed
+        const storedGroups: unknown = this.app.loadLocalStorage(OPEN_GROUPS_KEY)
+        if(Array.isArray(storedGroups)) openBookmarkGroups.set(storedGroups.filter((path): path is string => typeof path === 'string'))
         this.loadStoredBookmarkedFiles()
         this.updateBookmarkedFiles()
         // Update stored bookmarked files list when a file is bookmarked or unbookmarked
@@ -127,43 +153,53 @@ export class bookmarkedFilesManager extends Component{
         }
     }
 
-    public removeBookmark = (file: TFile) => {
+    public removeBookmark = (bookmark: BookmarkItem) => {
         const bookmarksPlugin: BookmarksPlugin | undefined = this.app.internalPlugins.getPluginById('bookmarks')
         if(bookmarksPlugin){
-            const item: BookmarkItem | undefined = bookmarksPlugin.instance.getBookmarks().find(item => item.path === file.path)
-            if(item) this.app.internalPlugins.plugins.bookmarks.instance.removeItem(item)
+            bookmarksPlugin.instance.removeItem(bookmark)
         }
         else{
             new Notice("Bookmarks plugin is not enabled")
         }
     }
 
-    /**
-     * Group paths (bookmark group titles joined with "/") for every bookmarked
-     * file path. A file bookmarked in several groups maps to several paths.
-     * The bookmarks plugin stores a tree: "group" items have a title and child
-     * items; nested group paths are the ancestor titles joined with "/".
-     */
-    public getFileGroupPaths(): Map<string, string[]>{
-        const result = new Map<string, string[]>()
-        const bookmarksPlugin = this.app.internalPlugins.getPluginById('bookmarks')
-        if(!bookmarksPlugin) return result
+    public toggleGroup(path: string): void{
+        openBookmarkGroups.update((open) => open.includes(path) ? open.filter((item) => item !== path) : [...open, path])
+        this.app.saveLocalStorage(OPEN_GROUPS_KEY, get(openBookmarkGroups))
+    }
 
-        const visit = (items: BookmarkItem[], prefix: string): void => {
-            items.forEach((item) => {
-                if(item.type === 'group' && item.items){
-                    const title = item.title ?? ''
-                    visit(item.items, prefix ? `${prefix}/${title}` : title)
+    /**
+     * The bookmarked files and groups, in the order of the bookmarks panel.
+     * The bookmarks plugin stores a tree: "group" items have a title and child
+     * items. Groups without any file to show are left out.
+     */
+    public getRows(files: bookmarkedFile[]): bookmarkRow[]{
+        const iconIds = new Map(files.map((entry) => [entry.file, entry.iconId]))
+
+        const visit = (items: BookmarkItem[], prefix: string): bookmarkRow[] => {
+            const rows: bookmarkRow[] = []
+            const seen = new Set<TFile>()
+            items.forEach((item, index) => {
+                if(item.type === 'group'){
+                    const path = prefix ? `${prefix}/${item.title ?? ''}` : item.title ?? ''
+                    const children = visit(item.items ?? [], path)
+                    if(children.length === 0) return
+                    const count = children.reduce((sum, row) => sum + (row.kind === 'group' ? row.count : 1), 0)
+                    // Two groups can share a title, so the key needs the position too
+                    rows.push({ kind: 'group', key: `group:${index}:${path}`, title: item.title || 'Untitled group', path, count, rows: children })
                 }
                 else if(item.type === 'file'){
-                    const paths = result.get(item.path) ?? []
-                    paths.push(prefix)
-                    result.set(item.path, paths)
+                    const file = this.app.vault.getAbstractFileByPath(item.path)
+                    // A file can be bookmarked once per heading; list it once in each group
+                    if(!(file instanceof TFile) || seen.has(file)) return
+                    seen.add(file)
+                    rows.push({ kind: 'file', key: `file:${file.path}`, entry: { file, iconId: iconIds.get(file), title: item.title || undefined }, bookmark: item })
                 }
             })
+            return rows
         }
-        visit(bookmarksPlugin.instance.items ?? [], '')
-        return result
+        const rows = visit(this.app.internalPlugins.getPluginById('bookmarks')?.instance.items ?? [], '')
+        return this.keepSelectedGroups(rows)
     }
 
     /** Selected bookmark group paths from the settings (trim + drop empties) */
@@ -175,16 +211,26 @@ export class bookmarkedFilesManager extends Component{
     }
 
     /**
-     * Keeps only the bookmarked files inside the groups selected in the
-     * settings; when no group is selected every bookmark is kept. Selecting a
-     * group also keeps its nested subgroups.
+     * Keeps only the groups selected in the settings; when none is selected
+     * everything is kept. A single group needs no folder around its files.
      */
-    public filterBySelectedGroups(files: bookmarkedFile[]): bookmarkedFile[]{
+    private keepSelectedGroups(rows: bookmarkRow[]): bookmarkRow[]{
         const selectedGroups = this.getSelectedGroups()
-        if(selectedGroups.length === 0) return files
+        if(selectedGroups.length === 0) return rows
 
-        const groupPaths = this.getFileGroupPaths()
-        return files.filter((entry) => (groupPaths.get(entry.file.path) ?? [])
-            .some((groupPath) => selectedGroups.some((selected) => groupPath === selected || groupPath.startsWith(`${selected}/`))))
+        const found: bookmarkGroupRow[] = []
+        const visit = (items: bookmarkRow[], parent: string): void => items.forEach((row) => {
+            if(row.kind !== 'group') return
+            // Groups from different places are now neighbours, so the key gets their parent too
+            if(selectedGroups.includes(row.path)) found.push({ ...row, key: `${parent}>${row.key}` })
+            else visit(row.rows, `${parent}>${row.key}`)
+        })
+        visit(rows, '')
+        return found.length === 1 ? found[0].rows : found
     }
+}
+
+/** Rows in reading order, going into the groups for which `isOpen` holds. */
+export function flattenRows(rows: bookmarkRow[], isOpen: (group: bookmarkGroupRow) => boolean): bookmarkRow[]{
+    return rows.flatMap((row) => row.kind === 'group' && isOpen(row) ? [row, ...flattenRows(row.rows, isOpen)] : [row])
 }

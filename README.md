@@ -17,7 +17,7 @@ There are 30 scenes. Four of them, in the spirit of adventure and role-playing g
 - **Choose how scenes appear.** By season and time, by one of the two, at random, or always the same one. Any scene can be switched off, and surprises can be more or less frequent. Click the scene name in the corner of a tab for the next scene that suits the season, or right-click it for the full list.
 - **Dots or ASCII** characters.
 - **Periodic notes**: links to today's, this week's, this month's, this quarter's and this year's note, from [Periodic Notes](https://github.com/liamcain/obsidian-periodic-notes) or the core Daily notes plugin. The first day of the week follows the [Calendar](https://github.com/liamcain/obsidian-calendar-plugin) plugin, or can be set. Weeks that start on Monday are numbered as in ISO 8601.
-- **Search, recent files and bookmarks** from Harbor Tab, with [Omnisearch](https://github.com/scambier/obsidian-omnisearch) as an option. Files show the icons you gave them in [Iconize](https://github.com/FlorianWoelki/obsidian-iconize).
+- **Search, recent files and bookmarks** from Harbor Tab, with [Omnisearch](https://github.com/scambier/obsidian-omnisearch) as an option. Bookmark groups show as folders that open in place, and stay open or closed from tab to tab. Files show the icons you gave them in [Iconize](https://github.com/FlorianWoelki/obsidian-iconize).
 
 It needs Obsidian 1.13 or later, and works on desktop and mobile.
 
